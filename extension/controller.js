@@ -10,6 +10,10 @@ export function createController(storage, api = { classifyPost, listModels }, no
   async function handle(message, trusted) {
     const saved = await storage.get(null);
     const settings = normalizeSettings(saved.settings);
+    const platform = message.platform === "twitter" ? "twitter" : "reddit";
+    const filtering = platform === "twitter"
+      ? { ...settings, platform, policy: settings.twitterPolicy, threshold: settings.twitterThreshold }
+      : settings;
     const day = localDate(new Date(now()));
     const usage = saved.usage?.date === day ? saved.usage : { date: day, requests: 0, tokens: 0 };
     const stats = saved.flagStats?.date === day ? saved.flagStats : {
@@ -29,10 +33,10 @@ export function createController(storage, api = { classifyPost, listModels }, no
       const id = String(message.id || "").toLowerCase();
       // Reject reports from obsolete deterministic/category content scripts.
       if (message.kind !== undefined && message.kind !== "ai") return { skipped: true };
-      if (!settings.enabled || !/^t3_[a-z0-9]{1,20}$/.test(id)) return { skipped: true };
+      if (!filtering.enabled || !(platform === "twitter" ? /^tw_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
       const validProbability = typeof message.probability === "number" && Number.isFinite(message.probability) && message.probability >= 0 && message.probability <= 1;
       if (message.type === "decision" && !validProbability) return { skipped: true };
-      const isFlagged = message.type === "flagged" || message.probability > settings.threshold;
+      const isFlagged = message.type === "flagged" || message.probability > filtering.threshold;
       const update = {};
       if (isFlagged && !Object.hasOwn(stats.seen, id)) {
         stats.seen[id] = true;
@@ -48,17 +52,20 @@ export function createController(storage, api = { classifyPost, listModels }, no
         const entry = {
           id, date: day, flaggedAt: now(), title,
           body: clean(message.body, 500),
+          ...(platform === "twitter" ? {
+            platform, ...normalizePost(message.post, platform)
+          } : {}),
           subreddit: clean(message.subreddit, 100).toLowerCase().replace(/[^a-z0-9_]/g, ""),
           probability: probability(message.probability),
           voteScore: typeof message.voteScore === "number" && Number.isFinite(message.voteScore) ? message.voteScore : null,
           mode: isFlagged ? "remove" : "keep",
           flagged: isFlagged,
           model: settings.model,
-          threshold: settings.threshold,
-          policy: settings.policy
+          threshold: filtering.threshold,
+          policy: filtering.policy
         };
         // Keep one daily row per post; changed decisions move to the top.
-        const unchanged = previous && ["title", "body", "subreddit", "probability", "voteScore", "flagged", "model", "threshold", "policy"].every(key => previous[key] === entry[key]);
+        const unchanged = previous && ["title", "body", "subreddit", "probability", "voteScore", "flagged", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
         if (!unchanged) update.recentFlags = [entry, ...recentFlags.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
       }
       if (Object.keys(update).length) await storage.set(update);
@@ -80,17 +87,17 @@ export function createController(storage, api = { classifyPost, listModels }, no
       return {};
     }
     if (message.type !== "classify") throw new Error("Unsupported request.");
-    const post = normalizePost(message.post);
-    if (!settings.enabled || !post.title) return { skipped: true };
+    const post = normalizePost(message.post, platform);
+    if (!filtering.enabled || !(platform === "twitter" ? post.text || post.quotedText : post.title)) return { skipped: true };
     if (!saved.apiKey || !settings.model) return { skipped: true };
-    const key = await cacheKey(post, settings.model, settings.policy);
+    const key = await cacheKey(post, settings.model, filtering.policy, platform);
     const cache = saved.cache || {};
     if (Object.hasOwn(cache, key)) return { probability: cache[key] };
     if (saved.cooldownUntil > now()) return { error: saved.lastError, retryAt: saved.cooldownUntil };
     usage.requests += 1;
     await storage.set({ usage });
     try {
-      const result = await api.classifyPost(post, settings, saved.apiKey);
+      const result = await api.classifyPost(post, filtering, saved.apiKey);
       cache[key] = result.probability;
       const keys = Object.keys(cache);
       for (const old of keys.slice(0, Math.max(0, keys.length - 3000))) delete cache[old];

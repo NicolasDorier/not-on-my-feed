@@ -8,7 +8,7 @@ await mkdir(destination, { recursive: true });
 // Explicit list prevents accidentally packaging tests, dependencies or secrets.
 const files = [
   "manifest.json", "background.js", "controller.js", "core.js", "venice.js",
-  "content.js", "content.css", "options.html", "options.js", "options.css", "vendor"
+  "reddit.js", "twitter.js", "content.js", "content.css", "options.html", "options.js", "options.css", "vendor"
 ];
 for (const file of files) await cp(new URL(file, source), new URL(file, destination), { recursive: true });
 // Remove files from the previous popup-based build, without touching other output.

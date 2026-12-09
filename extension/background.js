@@ -8,13 +8,16 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   const trusted = sender.url?.startsWith(chrome.runtime.getURL(""));
-  let reddit = false;
+  let platform;
   try {
     const url = new URL(sender.url);
-    reddit = url.protocol === "https:" && (url.hostname === "reddit.com" || url.hostname.endsWith(".reddit.com"));
-  } catch { /* Only extension pages and Reddit content scripts are accepted. */ }
-  if (!trusted && (!reddit || !["settings", "classify", "flagged", "decision"].includes(message?.type))) return false;
-  ready.then(() => handle(message, trusted)).then(
+    if (url.protocol === "https:") {
+      if (url.hostname === "reddit.com" || url.hostname.endsWith(".reddit.com")) platform = "reddit";
+      if (["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) platform = "twitter";
+    }
+  } catch { /* Only extension pages and supported content scripts are accepted. */ }
+  if (!trusted && (!platform || !["settings", "classify", "flagged", "decision"].includes(message?.type))) return false;
+  ready.then(() => handle(trusted ? message : { ...message, platform }, trusted)).then(
     result => sendResponse({ ok: true, ...result }),
     error => sendResponse({ ok: false, error: error.message || "Could not process the request." })
   );

@@ -341,3 +341,35 @@ test("changing votes reclassifies a post, while the same vote score reuses the s
   assert.equal((await f.classify("A", null)).probability, 0.1);
   assert.deepEqual(votes, [0, 1, null]);
 });
+
+test("Twitter uses independent policy and threshold while sharing queue, cache and lifetime statistics", async () => {
+  const received = [];
+  const f = fixture({ settings: { model: "test", policy: "Reddit policy", twitterPolicy: "Twitter policy", twitterThreshold: 0.95 } }, {
+    classifyPost: async (post, settings) => {
+      received.push({ post, policy: settings.policy });
+      return { probability: 0.9, tokens: 1 };
+    }
+  });
+  const twitter = { type: "classify", platform: "twitter", post: { text: "A tweet", author: "Example" } };
+  await Promise.all([f.classify("Reddit post"), f.handle(twitter), f.handle(twitter)]);
+  assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "Twitter policy"]);
+  assert.equal(f.state.usage.requests, 2);
+  const report = { type: "decision", platform: "twitter", id: "tw_123", title: "A tweet", post: twitter.post, probability: 0.9 };
+  await f.handle(report);
+  assert.equal(f.state.recentFlags[0].flagged, false, "Twitter threshold overrides Reddit threshold");
+  assert.equal(f.state.recentFlags[0].policy, "Twitter policy");
+  await f.handle({ type: "save", settings: { ...f.state.settings, twitterThreshold: 0.5 } }, true);
+  await f.handle(twitter);
+  assert.equal(received.length, 2, "threshold changes reuse cached Twitter probabilities");
+  await f.handle(report);
+  await f.handle({ type: "flagged", id: "t3_123", title: "Reddit post" });
+  assert.equal(f.state.flagStats.total.all, 2, "platform-qualified IDs cannot collide");
+  assert.equal(f.state.recentFlags.length, 2);
+  assert.equal((await f.handle({ ...report, id: "t3_123" })).skipped, true);
+  await f.handle({ type: "save", settings: { ...f.state.settings, twitterEnabled: false } }, true);
+  assert.equal((await f.handle(twitter)).probability, 0.9, "obsolete Twitter toggle cannot disable filtering");
+  assert.equal((await f.classify("Reddit post")).probability, 0.9);
+  await f.handle({ type: "save", settings: { ...f.state.settings, enabled: false } }, true);
+  assert.equal((await f.handle(twitter)).skipped, true, "global toggle also disables Twitter");
+  assert.equal((await f.handle(report)).skipped, true);
+});

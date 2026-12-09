@@ -71,6 +71,7 @@ body {
 .settings__review-summary::before { content: "›"; font-size: 20px; }
 .settings__review-item[open] > .settings__review-summary::before { transform: rotate(90deg); }
 .settings__review-title { min-width: 0; font-weight: var(--btcpay-font-weight-semibold); }
+.settings__review-source { display: block; color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); font-weight: var(--btcpay-font-weight-normal); }
 .settings__review-link { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings__review-item[open] .settings__review-link { white-space: normal; }
 .settings__review-probability { text-align: right; font-variant-numeric: tabular-nums; color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); }
@@ -160,7 +161,8 @@ body {
 @media (max-width: 560px) {
   .settings { padding: 0 var(--btcpay-space-m); }
   .settings__panel { padding: var(--btcpay-space-m); }
-  .settings button.settings__tab { padding: 12px; gap: 6px; }
+  .settings__tabs { gap: 0; }
+  .settings button.settings__tab { padding: 12px 6px; gap: 4px; font-size: 13px; }
   .settings__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .settings__review-summary { gap: 8px; }
   .settings__actions .settings__row { gap: 8px; }

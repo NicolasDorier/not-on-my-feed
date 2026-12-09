@@ -1,4 +1,6 @@
 (() => {
+  const feed = globalThis.veniceFeed;
+  if (!feed) return;
   const results = new Map();
   const marks = new Map();
   const reported = new Map();
@@ -15,27 +17,7 @@
   };
   let reportDay = dayKey();
 
-  const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  function read(element) {
-    const modern = element.localName === "shreddit-post";
-    const rawScore = element.getAttribute(modern ? "score" : "data-score");
-    const score = rawScore !== null && rawScore.trim() !== "" ? Number(rawScore) : NaN;
-    return {
-      element: modern && element.parentElement?.localName === "article" ? element.parentElement : element,
-      id: element.getAttribute(modern ? "id" : "data-fullname") || "",
-      subreddit: text(modern ? element.getAttribute("subreddit-prefixed-name") || element.getAttribute("subreddit-name") : element.getAttribute("data-subreddit"), 100).replace(/^r\//i, "").toLowerCase(),
-      title: text(modern ? element.getAttribute("post-title") || element.querySelector("[slot='title']")?.textContent : element.querySelector("a.title")?.textContent, 300),
-      body: text(element.querySelector(modern ? "[slot='text-body']" : ".expando .md")?.textContent, 500),
-      score: Number.isFinite(score) ? score : null
-    };
-  }
-
-  const fingerprint = post => JSON.stringify([post.id, post.subreddit, post.title, post.body, post.score]);
-  const opened = post => {
-    const segments = location.pathname.toLowerCase().split("/");
-    const index = segments.indexOf("comments");
-    return index >= 0 && segments[index + 1] === post.id.replace(/^t3_/, "").toLowerCase();
-  };
+  const fingerprint = post => JSON.stringify([post.id, post.state]);
 
   function unmark(element) {
     const previous = marks.get(element);
@@ -51,8 +33,8 @@
       reported.set(post.id, reportKey);
       const retry = () => { if (reported.get(post.id) === reportKey) reported.delete(post.id); };
       chrome.runtime.sendMessage({
-        type: "decision", id: post.id, subreddit: post.subreddit,
-        title: post.title, body: post.body, voteScore: post.score,
+        type: "decision", platform: feed.platform, id: post.id,
+        title: post.title, ...post.state, post: post.state,
         probability
       })
         .then(response => { if (!response?.ok) retry(); })
@@ -78,8 +60,7 @@
     const started = generation;
     try {
       const response = await chrome.runtime.sendMessage({
-        type: "classify",
-        post: { title: post.title, body: post.body, subreddit: post.subreddit, voteScore: post.score }
+        type: "classify", platform: feed.platform, post: post.state
       });
       if (started !== generation) return;
       if (typeof response?.probability === "number" && Number.isFinite(response.probability) && response.probability >= 0 && response.probability <= 1) {
@@ -109,10 +90,10 @@
       if (!element.isConnected) unmark(element);
     }
     let next;
-    for (const element of document.querySelectorAll("shreddit-post, .thing.link")) {
-      const post = read(element);
-      if (!post.id || !post.title || !settings.enabled || opened(post)) {
-        unmark(post.element);
+    for (const element of document.querySelectorAll(feed.selector)) {
+      const post = feed.read(element);
+      if (!post?.id || !post.title || !settings.enabled || feed.opened(post)) {
+        unmark(post?.element || element);
         continue;
       }
       const key = fingerprint(post);
@@ -132,9 +113,12 @@
     // Invalidate outstanding results immediately when settings change.
     const started = ++generation;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "settings" });
+      const response = await chrome.runtime.sendMessage({ type: "settings", platform: feed.platform });
       if (!response?.ok || started !== generation) return;
       settings = response.settings;
+      if (feed.platform === "twitter") {
+        settings = { ...settings, policy: settings.twitterPolicy, threshold: settings.twitterThreshold };
+      }
       hasApiKey = response.hasApiKey;
       results.clear();
       reported.clear();
@@ -152,11 +136,12 @@
   new MutationObserver(() => schedule()).observe(document.documentElement, {
     childList: true,
     subtree: true,
+    characterData: true,
     attributes: true,
-    attributeFilter: ["score", "data-score", "post-title", "subreddit-name", "subreddit-prefixed-name", "data-subreddit", "id", "data-fullname"]
+    attributeFilter: feed.attributes
   });
   window.addEventListener("popstate", () => schedule());
-  // Reddit's SPA can use pushState without changing any post nodes.
+  // Site navigation can use pushState without changing any post nodes.
   let lastPath = location.pathname;
   setInterval(() => {
     if (lastPath !== location.pathname || reportDay !== dayKey()) {

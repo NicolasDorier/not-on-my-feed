@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
+import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, DEFAULT_TWITTER_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
 import { classifyPost, listModels } from "../extension/venice.js";
 
 const decision = probability => ({
@@ -29,6 +29,37 @@ test("request bounds untrusted post data separately from instructions", () => {
     assert.equal(question.type, "noul");
     assert.deepEqual(Object.keys(question.criteria), ["true", "false"]);
   }
+});
+
+test("Twitter requests normalize their own fields without carrying Reddit scores or interface data", () => {
+  const request = buildRequest({
+    text: " x ".repeat(2000), author: "@Example", quotedText: "q".repeat(2000),
+    quotedAuthor: "@Quoted", voteScore: 0, cookie: "private"
+  }, "test", "Flag spam.", "twitter");
+  assert.deepEqual(request.state.post, {
+    text: "x ".repeat(1000).slice(0, 2000), author: "Example",
+    quotedText: "q".repeat(1000), quotedAuthor: "Quoted"
+  });
+  assert.deepEqual(Object.keys(request.questions), ["flagged"]);
+  assert.equal(request.questions.flagged.type, "noul");
+  const migrated = normalizeSettings({ policy: "Existing Reddit policy", threshold: 0.8 });
+  assert.equal(migrated.policy, "Existing Reddit policy");
+  assert.equal(migrated.threshold, 0.8);
+  assert.equal(migrated.twitterPolicy, DEFAULT_TWITTER_POLICY);
+  assert.equal(migrated.twitterThreshold, 0.5);
+  assert.equal(normalizeSettings({ twitterThreshold: 5 }).twitterThreshold, 1);
+  assert.equal(normalizeSettings({ twitterPolicy: "  Twitter policy  " }).twitterPolicy, "Twitter policy");
+});
+
+test("Twitter cache follows text, quoted context and authors but ignores likes and thresholds", async () => {
+  const post = { text: "A post", author: "Example", quotedText: "Quote", quotedAuthor: "Other" };
+  const key = await cacheKey(post, "test", "Policy", "twitter");
+  for (const change of [{ text: "Different" }, { author: "Other" }, { quotedText: "Another quote" }, { quotedAuthor: "Someone" }]) {
+    assert.notEqual(key, await cacheKey({ ...post, ...change }, "test", "Policy", "twitter"));
+  }
+  assert.equal(key, await cacheKey({ ...post, likes: 100, threshold: 1 }, "test", "Policy", "twitter"));
+  assert.notEqual(key, await cacheKey(post, "test", "Policy", "reddit"));
+  assert.notEqual(key, await cacheKey(post, "test", "Other policy", "twitter"));
 });
 
 test("incomplete, wrong-type or out-of-range decision answers never hide a post", () => {

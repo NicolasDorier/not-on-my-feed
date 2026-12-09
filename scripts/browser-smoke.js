@@ -33,7 +33,7 @@ try {
       const body = JSON.parse(options.body);
       globalThis.testCalls.push(body);
       return Response.json({
-        answers: { flagged: { type: "noul", noul: body.state.post.title === "A synthetic kept post" ? 0.1 : 0.95 } },
+        answers: { flagged: { type: "noul", noul: body.state.post.title === "A synthetic kept post" || body.state.post.text === "A kept tweet" ? 0.1 : 0.95 } },
         usage: { input_tokens: 100, output_tokens: 11 }
       });
     };
@@ -56,6 +56,8 @@ try {
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).isVisible(), true);
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), false);
   await options.keyboard.press("ArrowRight");
+  assert.equal(await options.getByRole("tab", { name: "Twitter", exact: true }).getAttribute("aria-selected"), "true");
+  await options.keyboard.press("ArrowRight");
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), true);
   await worker.evaluate(() => chrome.runtime.openOptionsPage());
@@ -74,7 +76,7 @@ try {
   await options.getByLabel("Model", { exact: true }).selectOption("jev-latest");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByRole("button", { name: "Save settings" }).click();
-  await options.getByText("Saved. Open Reddit tabs update automatically.").waitFor();
+  await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
   await options.reload();
   assert.equal(await options.getByRole("tab", { name: "Reddit", exact: true }).getAttribute("aria-selected"), "true", "the Reddit tab survives reload through its URL hash");
   await options.getByText("Key saved. Leave blank to keep it.").waitFor({ state: "attached" });
@@ -113,10 +115,29 @@ try {
   await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "50");
 
+  const twitterPolicy = "Flag synthetic negative tweets. Keep other tweets.";
+  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
+  await options.getByLabel("Twitter policy", { exact: true }).fill(twitterPolicy);
+  await options.getByLabel("Twitter threshold (%)", { exact: true }).fill("65");
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
+  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
+  await options.reload();
+  await options.getByLabel("Twitter policy", { exact: true }).waitFor();
+  assert.equal(await options.getByRole("tab", { name: "Twitter", exact: true }).getAttribute("aria-selected"), "true");
+  await options.waitForFunction(policy => document.querySelector('[name="twitterPolicy"]').value === policy, twitterPolicy);
+  assert.equal(await options.getByLabel("Twitter threshold (%)", { exact: true }).inputValue(), "65");
+  assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "Twitter settings do not overwrite Reddit policy");
+  await options.getByLabel("Twitter policy", { exact: true }).fill("Unsaved Twitter policy");
+  await options.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
+  assert.equal(await options.getByLabel("Twitter policy", { exact: true }).inputValue(), twitterPolicy);
+
   // Exercise both themes and narrow layouts with the bundled font actually loaded.
   for (const colorScheme of ["light", "dark"]) {
     await options.emulateMedia({ colorScheme });
-    for (const tab of ["Settings", "Reddit"]) {
+    for (const tab of ["Settings", "Reddit", "Twitter"]) {
       await options.getByRole("tab", { name: tab, exact: true }).click();
       for (const width of [1280, 390]) {
         await options.setViewportSize({ width, height: 900 });
@@ -128,6 +149,7 @@ try {
   }
   await options.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "0");
+  await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("77");
   await options.getByLabel("Filtering policy", { exact: true }).fill("Unsaved policy edit");
   await options.getByRole("tab", { name: "Review", exact: true }).click();
@@ -265,7 +287,7 @@ try {
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   await options.getByText("More actions", { exact: true }).click();
   await options.getByRole("button", { name: "Clear review history", exact: true }).click();
-  await options.getByText("No activity yet. Reviewed posts will appear here as you browse Reddit.", { exact: true }).waitFor();
+  await options.getByText("No activity yet. Reviewed posts will appear here as you browse Reddit or Twitter.", { exact: true }).waitFor();
   assert.equal(await options.locator(".settings__review-item").count(), 0);
   assert.equal(await options.locator(".settings__flagged-total").textContent(), "2");
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "88", "clearing review history preserves unsaved edits");
@@ -284,6 +306,62 @@ try {
     returnByValue: true
   });
   assert.equal(attempt.result.value, "blocked");
+
+  // Exercise Twitter through its actual content-script permissions and worker route.
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  await options.getByLabel("Enable filtering", { exact: true }).check();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
+  const twitter = await context.newPage();
+  twitter.on("pageerror", error => errors.push(error.message));
+  await twitter.route("https://x.com/**", route => route.fulfill({
+    contentType: "text/html",
+    body: `<!doctype html><html><body>
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/Example">Example</a><a href="/Example/status/2130323117708923363"><time>1h</time></a></div>
+        <div data-testid="tweetText">A synthetic negative tweet</div>
+        <div role="link"><div data-testid="User-Name"><a href="/Quoted">Quoted</a><a href="/Quoted/status/999"><time>2h</time></a></div><div data-testid="tweetText">Quoted context</div></div>
+      </article>
+      <article data-testid="tweet">
+        <div data-testid="User-Name"><a href="/Other">Other</a><a href="/Other/status/2130323117708923364"><time>1h</time></a></div>
+        <div data-testid="tweetText">A kept tweet</div>
+      </article>
+    </body></html>`
+  }));
+  await twitter.goto("https://x.com/home");
+  await twitter.locator("article").first().waitFor({ state: "hidden" });
+  const twitterReview = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A synthetic negative tweet", exact: true }) });
+  const keptTweet = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A kept tweet", exact: true }) });
+  await twitterReview.waitFor();
+  await keptTweet.waitFor();
+  assert.equal(await twitterReview.locator(".settings__review-link").getAttribute("href"), "https://x.com/i/status/2130323117708923363");
+  assert.equal(await twitterReview.locator(".settings__review-source").textContent(), "Twitter · @Example");
+  assert.equal(await twitterReview.locator(".settings__review-outcome").textContent(), "Flagged");
+  assert.equal(await keptTweet.locator(".settings__review-outcome").textContent(), "Kept");
+  assert.equal(await twitter.locator("article").last().isVisible(), true);
+  await twitterReview.locator(".settings__review-summary").press("Space");
+  assert.equal(await twitterReview.locator(".settings__review-policy p").textContent(), twitterPolicy);
+  assert.equal(await twitterReview.locator(".settings__review-quote").textContent(), "Quoted @Quoted: Quoted context");
+  assert.doesNotMatch(await twitterReview.locator(".settings__review-scores").textContent(), /Vote score/);
+  const twitterRequest = await worker.evaluate(() => globalThis.testCalls.find(call => call.state.post.text === "A synthetic negative tweet"));
+  assert.deepEqual(twitterRequest.state.post, { text: "A synthetic negative tweet", author: "Example", quotedText: "Quoted context", quotedAuthor: "Quoted" });
+  assert.ok(twitterRequest.questions.flagged.instructions.includes(twitterPolicy));
+  const callsBeforeReload = await worker.evaluate(() => globalThis.testCalls.length);
+  await twitter.reload();
+  await twitter.locator("article").first().waitFor({ state: "hidden" });
+  assert.equal(await worker.evaluate(() => globalThis.testCalls.length), callsBeforeReload);
+  assert.equal(await options.locator(".settings__flagged-today").textContent(), "3", "Twitter and Reddit share daily totals without recounting cached tweets");
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  await options.getByLabel("Enable filtering", { exact: true }).uncheck();
+  await options.getByRole("button", { name: "Save settings" }).click();
+  await twitter.locator("article").first().waitFor({ state: "visible" });
+  await reddit.locator("article").first().waitFor({ state: "visible" });
+  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
+  if (process.env.SCREENSHOT_DIR) {
+    await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, "venice-twitter-dark.png"), fullPage: true, animations: "disabled" });
+  }
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
 
   await options.emulateMedia({ reducedMotion: "reduce" });
   await worker.evaluate(async () => {
@@ -309,7 +387,7 @@ try {
   assert.match(await legacyReview.locator(".settings__review-meta").textContent(), /Previous policy/);
   assert.equal(await legacyReview.locator(".settings__review-probability").textContent(), "90%");
   assert.deepEqual(errors, []);
-  console.log("Browser smoke passed: configuration tab, saved settings, responsive themes, bundled fonts, model discovery, Reddit filtering, cache, live settings, key isolation.");
+  console.log("Browser smoke passed: configuration tab, saved settings, responsive themes, bundled fonts, model discovery, Reddit and Twitter filtering, cache, live settings, key isolation.");
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

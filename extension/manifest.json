@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Venice Bubble",
   "version": "0.1.0",
-  "description": "Filter negative and smug Reddit posts with your own Venice AI key.",
+  "description": "Filter Reddit and Twitter/X feeds with your own policy and Venice AI key.",
   "minimum_chrome_version": "120",
   "permissions": ["storage"],
   "host_permissions": ["https://api.venice.ai/*"],
@@ -17,7 +17,13 @@
   "content_scripts": [
     {
       "matches": ["https://*.reddit.com/*"],
-      "js": ["content.js"],
+      "js": ["reddit.js", "content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://x.com/*", "https://www.x.com/*", "https://twitter.com/*", "https://www.twitter.com/*"],
+      "js": ["twitter.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

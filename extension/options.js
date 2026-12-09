@@ -81,10 +81,11 @@ function showHistory(entries) {
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "settings__history-empty";
-    empty.textContent = "No activity yet. Reviewed posts will appear here as you browse Reddit.";
+    empty.textContent = "No activity yet. Reviewed posts will appear here as you browse Reddit or Twitter.";
     fragment.append(empty);
   }
   for (const entry of entries) {
+    const twitter = entry.platform === "twitter";
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
@@ -105,12 +106,18 @@ function showHistory(entries) {
     heading.className = "settings__review-title";
     const link = document.createElement("a");
     link.className = "settings__review-link";
-    // Never use a URL supplied by the page; the worker validated this Reddit post ID.
-    link.href = `https://www.reddit.com/comments/${encodeURIComponent(entry.id.replace(/^t3_/, ""))}/`;
+    // Construct links locally from worker-validated IDs, never from page URLs.
+    link.href = twitter
+      ? `https://x.com/i/status/${encodeURIComponent(entry.id.replace(/^tw_/, ""))}`
+      : `https://www.reddit.com/comments/${encodeURIComponent(entry.id.replace(/^t3_/, ""))}/`;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = entry.title;
     heading.append(link);
+    const source = document.createElement("span");
+    source.className = "settings__review-source";
+    source.textContent = twitter ? `Twitter${entry.author ? ` · @${entry.author}` : ""}` : `Reddit${entry.subreddit ? ` · r/${entry.subreddit}` : ""}`;
+    heading.append(source);
     const probability = document.createElement("span");
     probability.className = "settings__review-probability";
     probability.textContent = entry.kind === "score" ? `Score ${entry.voteScore ?? "?"}` : percent(entry.probability);
@@ -122,7 +129,7 @@ function showHistory(entries) {
     const meta = document.createElement("p");
     meta.className = "settings__review-meta";
     meta.textContent = [
-      entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
+      twitter ? `Twitter${entry.author ? ` · @${entry.author}` : ""}` : entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
       new Date(entry.flaggedAt).toLocaleString(),
       entry.kind === "score" ? "Previous vote rule" : !entry.policy ? "Previous policy" : "", modes[entry.mode],
       entry.kind === "score" ? "No AI classification" : `${entry.model} · threshold ${percent(entry.threshold)}`
@@ -131,11 +138,17 @@ function showHistory(entries) {
     scores.className = "settings__review-scores";
     scores.textContent = entry.kind === "score"
       ? `Vote score: ${entry.voteScore ?? "not available"}`
-      : `Flag probability: ${percent(entry.probability)} · Vote score: ${entry.voteScore ?? "unknown"}`;
+      : `Flag probability: ${percent(entry.probability)}${twitter ? "" : ` · Vote score: ${entry.voteScore ?? "unknown"}`}`;
     const body = document.createElement("p");
     body.className = "settings__review-body";
-    body.textContent = entry.body || "No body preview was visible in the feed.";
+    body.textContent = (twitter ? entry.text : entry.body) || "No body preview was visible in the feed.";
     item.append(summary, meta, scores, body);
+    if (twitter && entry.quotedText) {
+      const quote = document.createElement("p");
+      quote.className = "settings__review-body settings__review-quote";
+      quote.textContent = `Quoted${entry.quotedAuthor ? ` @${entry.quotedAuthor}` : ""}: ${entry.quotedText}`;
+      item.append(quote);
+    }
     if (entry.policy) {
       const policy = document.createElement("details");
       policy.className = "settings__review-policy";
@@ -156,6 +169,8 @@ async function load() {
   field("enabled").checked = result.settings.enabled;
   field("policy").value = result.settings.policy;
   field("threshold").value = Math.round(result.settings.threshold * 100);
+  field("twitterPolicy").value = result.settings.twitterPolicy;
+  field("twitterThreshold").value = Math.round(result.settings.twitterThreshold * 100);
   selectedModel = result.settings.model;
   showModels();
   document.querySelector(".settings__key-status").textContent = result.hasApiKey ? "Key saved. Leave blank to keep it." : "No key saved. Use a dedicated inference key.";
@@ -203,12 +218,13 @@ form.addEventListener("submit", event => {
   void run(async () => {
     const settings = {};
     settings.enabled = field("enabled").checked;
-    for (const name of ["model", "policy"]) settings[name] = field(name).value;
+    for (const name of ["model", "policy", "twitterPolicy"]) settings[name] = field(name).value;
     settings.threshold = Number(field("threshold").value) / 100;
+    settings.twitterThreshold = Number(field("twitterThreshold").value) / 100;
     await send({ type: "save", settings, apiKey: field("apiKey").value });
     field("apiKey").value = "";
     await load();
-    status.textContent = "Saved. Open Reddit tabs update automatically.";
+    status.textContent = "Saved. Open feed tabs update automatically.";
   });
 });
 
