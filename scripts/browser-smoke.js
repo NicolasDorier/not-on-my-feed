@@ -48,8 +48,14 @@ try {
   await worker.evaluate(() => chrome.runtime.openOptionsPage());
   await options.waitForURL(`chrome-extension://${id}/options.html`);
   await options.getByRole("heading", { name: "Venice Bubble", exact: true }).waitFor();
+  assert.equal(await options.getByRole("tab", { name: "Review", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), false);
+  await options.getByRole("tab", { name: "Review", exact: true }).focus();
+  await options.keyboard.press("ArrowRight");
+  assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), true);
   await worker.evaluate(() => chrome.runtime.openOptionsPage());
-  assert.equal(context.pages().filter(page => page.url().endsWith("/options.html")).length, 1, "reopening focuses the existing configuration tab");
+  assert.equal(context.pages().filter(page => new URL(page.url()).pathname.endsWith("/options.html")).length, 1, "reopening focuses the existing configuration tab");
   await options.getByRole("button", { name: "Refresh models" }).click();
   await options.getByText("Models refreshed. Choose one and save.").waitFor();
   assert.equal(await options.getByLabel("Model", { exact: true }).inputValue(), "");
@@ -64,6 +70,27 @@ try {
   assert.equal(await options.getByLabel("Venice API key", { exact: true }).inputValue(), "", "stored key isn't displayed");
   assert.equal(await options.getByLabel("Model", { exact: true }).inputValue(), "jev-latest");
   assert.equal(await options.getByLabel("Flagged posts", { exact: true }).inputValue(), "stub");
+  assert.equal(await options.locator(".settings__actions").isVisible(), false);
+  const negativeToggle = options.getByLabel("Negative about AI or progress", { exact: true });
+  await negativeToggle.focus();
+  await options.keyboard.press("Space");
+  assert.equal(await negativeToggle.isChecked(), false, "toggle supports the keyboard");
+  assert.equal(await options.locator(".settings__actions").isVisible(), true);
+  assert.equal(await worker.evaluate(async () => (await chrome.storage.local.get("settings")).settings.hideDoom), true, "toggle changes are not autosaved");
+  await options.keyboard.press("Space");
+  assert.equal(await negativeToggle.isChecked(), true);
+  assert.equal(await options.locator(".settings__actions").isVisible(), false);
+  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("75");
+  assert.equal(await options.locator(".settings__actions").isVisible(), true);
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "75", "tab switching preserves edits");
+  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("70");
+  assert.equal(await options.locator(".settings__actions").isVisible(), false, "reverting an edit clears dirty state");
+  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("76");
+  await options.getByRole("button", { name: "Discard changes", exact: true }).click();
+  await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
+  assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "70");
 
   // Exercise both themes and narrow layouts with the bundled font actually loaded.
   for (const colorScheme of ["light", "dark"]) {
@@ -78,6 +105,7 @@ try {
   await options.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "0");
   await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("77");
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
 
   await context.route("https://www.reddit.com/**", route => route.fulfill({
     contentType: "text/html",
@@ -95,6 +123,9 @@ try {
   assert.equal(await options.locator('.settings__count[data-period="today"][data-kind="doom"]').textContent(), "1");
   const review = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A synthetic negative post", exact: true }) });
   await review.waitFor();
+  assert.equal(await review.locator(".settings__review-body").isVisible(), false, "review rows start collapsed");
+  await review.locator(".settings__review-reason").click();
+  assert.equal(await review.locator(".settings__review-body").isVisible(), true);
   assert.equal(await review.locator(".settings__review-link").getAttribute("href"), "https://www.reddit.com/comments/a/");
   assert.equal(await review.locator(".settings__review-body").textContent(), "A synthetic preview");
   assert.match(await review.locator(".settings__review-scores").textContent(), /Negative: 95%/);
@@ -128,20 +159,42 @@ try {
   assert.equal(await options.locator(".settings__history img").count(), 0, "post text is never interpreted as HTML");
   assert.match(await options.locator(".settings__review-item").first().textContent(), /No AI classification/);
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "77", "review updates preserve unsaved edits");
+  assert.equal(await review.locator(".settings__review-body").isVisible(), true, "live updates preserve expanded rows");
+  await options.getByRole("button", { name: "Zero score", exact: true }).click();
+  assert.equal(await options.locator(".settings__review-item").count(), 1);
+  assert.equal(await options.locator(".settings__review-probability").textContent(), "Score 0");
+  await options.getByRole("button", { name: "Smug", exact: true }).click();
+  await options.getByText("No flagged posts match this filter.", { exact: true }).waitFor();
+  await options.getByRole("button", { name: "All", exact: true }).click();
+  assert.equal(await options.locator(".settings__review-item").count(), 2);
   await options.setViewportSize({ width: 390, height: 900 });
   assert.equal(await options.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, "populated review history fits narrow viewports");
   await options.setViewportSize({ width: 1280, height: 900 });
 
+  if (process.env.SCREENSHOT_DIR) {
+    for (const colorScheme of ["light", "dark"]) {
+      await options.emulateMedia({ colorScheme });
+      await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, `venice-review-${colorScheme}.png`), fullPage: true, animations: "disabled" });
+    }
+    await options.getByRole("tab", { name: "Settings", exact: true }).click();
+    await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, "venice-settings-dark.png"), fullPage: true, animations: "disabled" });
+    await options.getByRole("tab", { name: "Review", exact: true }).click();
+  }
+
   // Real settings messages must reach existing content scripts without extra permissions.
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByLabel("Enable filtering", { exact: true }).uncheck();
   await options.getByRole("button", { name: "Save settings" }).click();
   await reddit.locator("article").first().waitFor({ state: "visible" });
   assert.equal(await reddit.locator(".venice-filter").count(), 0);
   await options.reload();
   await options.waitForFunction(() => document.querySelector(".settings__flagged-today").textContent === "2");
+  assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isChecked(), false, "toggle changes persist after saving");
   assert.equal(await options.locator(".settings__flagged-total").textContent(), "2", "flag counts survive options reload");
   assert.equal(await options.locator(".settings__review-item").count(), 2, "review entries survive options reload");
   await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("88");
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
+  await options.getByText("More actions", { exact: true }).click();
   await options.getByRole("button", { name: "Clear review history", exact: true }).click();
   await options.getByText("No review history yet. Flagged posts will appear here as you browse Reddit.", { exact: true }).waitFor();
   assert.equal(await options.locator(".settings__review-item").count(), 0);

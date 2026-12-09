@@ -4,6 +4,48 @@ const status = document.querySelector(".settings__status");
 let selectedModel = "";
 let modelOptions = [];
 let historySignature = "";
+let recentHistory = [];
+let reviewFilter = "all";
+const expandedHistory = new Set();
+let savedForm = "";
+
+const formSnapshot = () => JSON.stringify([...new FormData(form)]);
+function updateDirty() {
+  document.querySelector(".settings__actions").hidden = formSnapshot() === savedForm;
+}
+
+const tabs = [...document.querySelectorAll(".settings__tab")];
+function selectTab(tab) {
+  if (!status.classList.contains("settings__status--error")) status.textContent = "";
+  for (const button of tabs) {
+    const selected = button === tab;
+    button.setAttribute("aria-selected", String(selected));
+    button.tabIndex = selected ? 0 : -1;
+    document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
+  }
+  history.replaceState(null, "", tab.id === "settings-tab" ? "#settings" : "#review");
+}
+tabs.forEach((tab, index) => {
+  tab.addEventListener("click", () => selectTab(tab));
+  tab.addEventListener("keydown", event => {
+    const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[next]);
+    tabs[next].focus();
+  });
+});
+selectTab(location.hash === "#settings" ? tabs[1] : tabs[0]);
+form.addEventListener("input", updateDirty);
+form.addEventListener("change", updateDirty);
+document.querySelectorAll(".settings__filter").forEach(button => {
+  button.addEventListener("click", () => {
+    reviewFilter = button.dataset.kind;
+    document.querySelectorAll(".settings__filter").forEach(filter => filter.setAttribute("aria-pressed", String(filter === button)));
+    historySignature = "";
+    showHistory(recentHistory);
+  });
+});
 
 async function send(message) {
   const result = await chrome.runtime.sendMessage(message);
@@ -35,6 +77,7 @@ function showStats(flagged) {
 }
 
 function showHistory(entries) {
+  recentHistory = entries;
   const signature = JSON.stringify(entries);
   if (signature === historySignature) return;
   historySignature = signature;
@@ -43,16 +86,27 @@ function showHistory(entries) {
   const reasons = { doom: "Negative", antis: "Smug / about AI opponents", score: "0 votes or fewer" };
   const modes = { remove: "Removed", stub: "Collapsed", tag: "Tag only" };
   const percent = value => typeof value === "number" ? `${Math.round(value * 100)}%` : "not available";
-  if (!entries.length) {
+  const filtered = entries.filter(entry => reviewFilter === "all" || entry.kind === reviewFilter);
+  if (!filtered.length) {
     const empty = document.createElement("p");
     empty.className = "settings__history-empty";
-    empty.textContent = "No review history yet. Flagged posts will appear here as you browse Reddit.";
+    empty.textContent = entries.length ? "No flagged posts match this filter." : "No review history yet. Flagged posts will appear here as you browse Reddit.";
     fragment.append(empty);
   }
-  for (const entry of entries) {
-    const item = document.createElement("article");
+  for (const entry of filtered) {
+    const item = document.createElement("details");
     item.className = "settings__review-item";
-    const heading = document.createElement("h3");
+    const key = `${entry.date}:${entry.id}`;
+    item.open = expandedHistory.has(key);
+    item.addEventListener("toggle", () => {
+      if (item.isConnected) {
+        if (item.open) expandedHistory.add(key);
+        else expandedHistory.delete(key);
+      }
+    });
+    const summary = document.createElement("summary");
+    summary.className = "settings__review-summary";
+    const heading = document.createElement("span");
     heading.className = "settings__review-title";
     const link = document.createElement("a");
     link.className = "settings__review-link";
@@ -62,6 +116,13 @@ function showHistory(entries) {
     link.rel = "noopener noreferrer";
     link.textContent = entry.title;
     heading.append(link);
+    const reason = document.createElement("span");
+    reason.className = "settings__review-reason";
+    reason.textContent = { doom: "Negative", antis: "Smug", score: "Zero score" }[entry.kind];
+    const probability = document.createElement("span");
+    probability.className = "settings__review-probability";
+    probability.textContent = entry.kind === "score" ? `Score ${entry.voteScore ?? "?"}` : percent(entry.probability);
+    summary.append(heading, reason, probability);
     const meta = document.createElement("p");
     meta.className = "settings__review-meta";
     meta.textContent = [
@@ -78,7 +139,7 @@ function showHistory(entries) {
     const body = document.createElement("p");
     body.className = "settings__review-body";
     body.textContent = entry.body || "No body preview was visible in the feed.";
-    item.append(heading, meta, scores, body);
+    item.append(summary, meta, scores, body);
     fragment.append(item);
   }
   history.replaceChildren(fragment);
@@ -97,6 +158,8 @@ async function load() {
   document.querySelector(".settings__last-error").textContent = result.lastError;
   showStats(result.flagged);
   showHistory(result.recentFlags);
+  savedForm = formSnapshot();
+  updateDirty();
 }
 
 async function run(action) {
@@ -118,6 +181,7 @@ document.querySelector(".settings__refresh").addEventListener("click", event => 
     modelOptions = response.models;
     if (!modelOptions.some(model => model.id === selectedModel)) selectedModel = "";
     showModels();
+    updateDirty();
     status.textContent = modelOptions.length ? "Models refreshed. Choose one and save." : "No compatible models available.";
   } finally { button.disabled = false; }
 }));
@@ -153,7 +217,14 @@ document.querySelector(".settings__clear-cache").addEventListener("click", () =>
 document.querySelector(".settings__clear-history").addEventListener("click", () => run(async () => {
   await send({ type: "clear-history" });
   await refreshStats();
+  document.querySelector(".settings__overflow").open = false;
   status.textContent = "Review history cleared. Counters and cached classifications are unchanged.";
+}));
+
+document.querySelector(".settings__discard").addEventListener("click", () => run(async () => {
+  field("apiKey").value = "";
+  await load();
+  status.textContent = "Unsaved changes discarded.";
 }));
 
 void run(load);

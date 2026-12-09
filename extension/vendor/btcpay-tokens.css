@@ -42,6 +42,10 @@
   --btcpay-form-text-label: #495057;
   --btcpay-form-border: #dee2e6;
   --btcpay-form-border-check: #ced4da;
+  --btcpay-toggle-bg: #8f979e;
+  --btcpay-toggle-bg-hover: #6c757d;
+  --btcpay-toggle-bg-active: var(--btcpay-primary);
+  --btcpay-toggle-bg-active-hover: var(--btcpay-primary-accent);
   --btcpay-primary: var(--btcpay-brand-primary);
   --btcpay-primary-accent: #2e8a1b;
   --btcpay-primary-text: #fff;
@@ -75,6 +79,8 @@
     --btcpay-form-text-label: #f0f6fc;
     --btcpay-form-border: #21262d;
     --btcpay-form-border-check: #484f58;
+    --btcpay-toggle-bg: #6e7681;
+    --btcpay-toggle-bg-hover: #484f58;
     --btcpay-primary-accent: var(--btcpay-brand-tertiary);
     --btcpay-secondary: transparent;
     --qh-text-muted: var(--btcpay-body-text-muted);

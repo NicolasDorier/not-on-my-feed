@@ -13,7 +13,7 @@ Bring your own Venice inference key. No backend or runtime dependencies.
 1. Open `chrome://extensions` or `brave://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked**, then select this repository's `extension/` directory.
 3. Click **Venice Bubble** in the browser toolbar to open its local configuration tab.
-4. Paste a dedicated [Venice inference key](https://venice.ai/settings/api).
+4. Open **Settings** and paste a dedicated [Venice inference key](https://venice.ai/settings/api).
 5. Click **Refresh models**, select a model, and **Save settings**.
 6. Open or reload Reddit. Start with **Tag only** to check the model's judgment.
 
@@ -25,6 +25,14 @@ The configuration page uses the same card layout, green accents, bundled Open Sa
 and automatic light/dark theme as Quiet Hours. It opens in a full browser tab,
 not a toolbar popup; right-click the extension and choose **Options** to open it
 as well. Reopening configuration focuses the existing tab. No local server is needed.
+
+**Review** opens by default, with compact counters, reason filters and expandable
+post rows. **Settings** contains feed filters and the Venice connection; advanced
+diagnostics and privacy details stay collapsed until needed. A sticky save bar
+appears only for unsaved changes. Switching tabs preserves edits; **Discard changes**
+restores saved settings. Review history clearing is under **More actions**.
+Settings use the [BTCPay toggle component](https://design.btcpayserver.org/components/toggle/)
+with locally bundled styling; changes still require **Save settings**.
 
 ## What gets filtered
 

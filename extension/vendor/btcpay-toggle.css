@@ -1,0 +1,74 @@
+/*
+ * BTCPay Server Design System: src/components/toggle/toggle.css
+ * https://github.com/btcpayserver/btcpayserver-design
+ * See BTCPAY-LICENSE.txt.
+ */
+.btcpay-toggle {
+  --border-size: 2px;
+  --toggle-width: 40px;
+  --toggle-height: 24px;
+  --switch-size: calc(var(--toggle-height) - 2 * var(--border-size));
+
+  position: relative;
+  display: inline-block;
+  width: var(--toggle-width);
+  height: var(--toggle-height);
+  flex-shrink: 0;
+  border: 0;
+  border-radius: calc(var(--toggle-height) / 2);
+  background: var(--btcpay-toggle-bg);
+  font-size: 0;
+  cursor: pointer;
+}
+
+.btcpay-toggle:not(:disabled):hover {
+  background: var(--btcpay-toggle-bg-hover);
+}
+
+input.btcpay-toggle {
+  appearance: none;
+  -moz-appearance: none;
+  -webkit-appearance: none;
+}
+
+input.btcpay-toggle:checked,
+.btcpay-toggle.btcpay-toggle--active {
+  background: var(--btcpay-toggle-bg-active);
+}
+
+input.btcpay-toggle:not(:disabled):checked:hover,
+.btcpay-toggle.btcpay-toggle--active:not(:disabled):hover {
+  background: var(--btcpay-toggle-bg-active-hover);
+}
+
+.btcpay-toggle::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  top: var(--border-size);
+  left: var(--border-size);
+  width: var(--switch-size);
+  height: var(--switch-size);
+  background-color: var(--btcpay-white);
+}
+
+.btcpay-toggle,
+.btcpay-toggle::after {
+  transition: all 0.2s;
+}
+
+input.btcpay-toggle:checked::after,
+.btcpay-toggle.btcpay-toggle--active::after {
+  left: calc(var(--toggle-width) - var(--switch-size) - var(--border-size));
+}
+
+label + input.btcpay-toggle {
+  position: relative;
+  top: .45rem;
+}
+
+.btcpay-toggle:disabled {
+  pointer-events: none;
+  filter: none;
+  opacity: 0.5;
+}
