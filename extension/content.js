@@ -4,10 +4,10 @@
   const results = new Map();
   const marks = new Map();
   const reported = new Map();
+  const pending = new Set();
   let settings;
   let hasApiKey = false;
   let generation = 0;
-  let busy = false;
   let retryAt = 0;
   let timer;
 
@@ -56,8 +56,9 @@
   }
 
   async function classify(post, key) {
-    busy = true;
     const started = generation;
+    const pendingKey = `${started}:${key}`;
+    pending.add(pendingKey);
     try {
       const response = await chrome.runtime.sendMessage({
         type: "classify", platform: feed.platform, post: post.state
@@ -75,7 +76,7 @@
       // An extension reload invalidates the old content script. Never hide on failure.
       retryAt = Date.now() + 60000;
     } finally {
-      busy = false;
+      pending.delete(pendingKey);
       schedule();
     }
   }
@@ -89,7 +90,7 @@
     for (const element of marks.keys()) {
       if (!element.isConnected) unmark(element);
     }
-    let next;
+    let waiting = false;
     for (const element of document.querySelectorAll(feed.selector)) {
       const post = feed.read(element);
       if (!post?.id || !post.title || !settings.enabled || feed.opened(post)) {
@@ -101,12 +102,12 @@
       if (Number.isFinite(probability)) report(post, probability, key);
       if (Number.isFinite(probability) && probability > settings.threshold) mark(post);
       else unmark(post.element);
-      if (hasApiKey && settings.model && !results.has(key) && !next) next = { post, key };
+      if (hasApiKey && settings.model && !results.has(key) && !pending.has(`${generation}:${key}`)) {
+        if (Date.now() >= retryAt) void classify(post, key);
+        else waiting = true;
+      }
     }
-    if (next && !busy) {
-      if (Date.now() >= retryAt) void classify(next.post, next.key);
-      else schedule(Math.min(2147483647, retryAt - Date.now()));
-    }
+    if (waiting) schedule(Math.min(2147483647, retryAt - Date.now()));
   }
 
   async function load() {

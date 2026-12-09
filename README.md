@@ -69,7 +69,7 @@ updating the adapters in `extension/reddit.js` or `extension/twitter.js`.
 
 The **Twitter** tab controls filtering on `x.com` and `twitter.com`.
 The global **Enable filtering** toggle controls both sites. Each site's default
-threshold is 50%. The Venice key, model, request queue and counters are shared.
+threshold is 50%. The Venice key, model, cache and counters are shared.
 
 Each decision receives `state.post` with `text`, `author`, `quotedText` and
 `quotedAuthor`. Reposts use the original tweet. Quoted text is separate context,
@@ -116,8 +116,10 @@ the feed. Older entries are automatically dropped when the list reaches 100.
 ## Cost and failures
 
 One `/decisions` request asks one `flagged` question of type `noul` (yes/no
-probability) for each uncached post. Requests are serialized across tabs;
-probabilities are cached locally for up to 3,000 post/model/policy combinations.
+probability) for each uncached post. Requests run concurrently, including within
+each feed, with no extension-side concurrency cap. Simultaneous cache misses can
+make duplicate requests; completed probabilities are cached locally for up to
+3,000 post/model/policy combinations.
 Changes to the policy, model, title, body preview, subreddit, vote score or prompt
 version produce a new classification. Twitter text, author and quote changes also
 produce fresh decisions. Live vote-score changes can therefore cause
@@ -189,7 +191,7 @@ key isolation. Set `CHROMIUM_PATH` if Chromium is not at
 `/usr/bin/chromium`. This test also uses mocked inference and no credit.
 
 - `extension/core.js`: filtering criteria, decision request and probability validation.
-- `extension/controller.js`: cache, usage statistics and shared queue.
+- `extension/controller.js`: concurrent inference, cache and serialized storage updates.
 - `extension/venice.js`: Venice HTTP adapter.
 - `extension/background.js`: Manifest V3 service worker and message permissions.
 - `extension/content.js`: shared scanning, classification and removal.

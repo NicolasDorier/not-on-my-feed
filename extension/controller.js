@@ -3,9 +3,15 @@ import { classifyPost, listModels } from "./venice.js";
 
 const emptyCounts = () => ({ all: 0 });
 
-// Serialize all operations, including settings writes, across every tab.
+// Serialize storage operations only; Venice requests run concurrently.
 export function createController(storage, api = { classifyPost, listModels }, now = () => Date.now()) {
   let queue = Promise.resolve();
+
+  function serialize(action) {
+    const result = queue.then(action);
+    queue = result.catch(() => {});
+    return result;
+  }
 
   async function handle(message, trusted) {
     const saved = await storage.get(null);
@@ -80,7 +86,7 @@ export function createController(storage, api = { classifyPost, listModels }, no
     }
     if (message.type === "models" && trusted) {
       const key = typeof message.apiKey === "string" && message.apiKey.trim() || saved.apiKey || "";
-      return { models: await api.listModels(key) };
+      return async () => ({ models: await api.listModels(key) });
     }
     if (message.type === "clear-cache" && trusted) {
       await storage.set({ cache: {} });
@@ -95,25 +101,39 @@ export function createController(storage, api = { classifyPost, listModels }, no
     if (Object.hasOwn(cache, key)) return { probability: cache[key] };
     if (saved.cooldownUntil > now()) return { error: saved.lastError, retryAt: saved.cooldownUntil };
     usage.requests += 1;
-    await storage.set({ usage });
-    try {
-      const result = await api.classifyPost(post, filtering, saved.apiKey);
-      cache[key] = result.probability;
-      const keys = Object.keys(cache);
-      for (const old of keys.slice(0, Math.max(0, keys.length - 3000))) delete cache[old];
-      usage.tokens += result.tokens;
-      await storage.set({ cache, usage, lastError: "", cooldownUntil: 0 });
-      return { probability: result.probability };
-    } catch (error) {
-      const retryAt = now() + (error.retryMs || 60000);
-      await storage.set({ lastError: error.message, cooldownUntil: retryAt });
-      return { error: error.message, retryAt };
-    }
+    await storage.set({ usage, lastError: "", cooldownUntil: 0 });
+    // Release the storage queue before starting network I/O.
+    return async () => {
+      try {
+        const result = await api.classifyPost(post, filtering, saved.apiKey);
+        await serialize(async () => {
+          const latest = await storage.get(null);
+          const cache = latest.cache || {};
+          cache[key] = result.probability;
+          const keys = Object.keys(cache);
+          for (const old of keys.slice(0, Math.max(0, keys.length - 3000))) delete cache[old];
+          const update = { cache };
+          if (latest.usage?.date === day) {
+            update.usage = { ...latest.usage, tokens: latest.usage.tokens + result.tokens };
+          }
+          // A concurrent success must not erase another request's cooldown.
+          await storage.set(update);
+        });
+        return { probability: result.probability };
+      } catch (error) {
+        const retryAt = await serialize(async () => {
+          const latest = await storage.get(null);
+          const retryAt = Math.max(latest.cooldownUntil || 0, now() + (error.retryMs || 60000));
+          await storage.set({ lastError: error.message, cooldownUntil: retryAt });
+          return retryAt;
+        });
+        return { error: error.message, retryAt };
+      }
+    };
   }
 
-  return (message, trusted = false) => {
-    const result = queue.then(() => handle(message, trusted));
-    queue = result.catch(() => {});
-    return result;
+  return async (message, trusted = false) => {
+    const result = await serialize(() => handle(message, trusted));
+    return typeof result === "function" ? result() : result;
   };
 }

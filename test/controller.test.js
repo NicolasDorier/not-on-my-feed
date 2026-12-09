@@ -24,17 +24,71 @@ function fixture(overrides = {}, apiOverride = {}, clock = () => new Date(2026, 
   return { handle, state, storage, classify, calls: () => calls };
 }
 
-test("concurrent tabs share cache and usage statistics", async () => {
-  const f = fixture();
-  const responses = await Promise.all(["A", "A", "B", "C"].map(title => f.classify(title)));
-  assert.equal(f.calls(), 3);
-  assert.equal(f.state.usage.requests, 3);
-  assert.equal(f.state.usage.tokens, 165);
+test("inference runs concurrently without deduplicating misses or blocking settings and preserves every cache/usage update", { timeout: 3000 }, async () => {
+  const pending = [];
+  let started;
+  const allStarted = new Promise(resolve => { started = resolve; });
+  const f = fixture({}, { classifyPost: () => new Promise(resolve => {
+    pending.push(resolve);
+    if (pending.length === 4) started();
+  }) });
+  const responsesPromise = Promise.all(["A", "A", "B", "C"].map(title => f.classify(title)));
+  await allStarted;
+  assert.equal(f.state.usage.requests, 4);
+  await f.handle({ type: "save", settings: { model: "test", threshold: 0.8 } }, true);
+  assert.equal(f.state.settings.threshold, 0.8, "settings save does not wait for Venice");
+  for (const index of [3, 1, 2, 0]) pending[index]({ probability: 0.9, tokens: 55 });
+  const responses = await responsesPromise;
+  assert.equal(f.state.usage.requests, 4);
+  assert.equal(f.state.usage.tokens, 220);
+  assert.equal(Object.keys(f.state.cache).length, 3, "concurrent cache writes are merged");
   assert.equal(responses[0].probability, 0.9);
   assert.equal(responses[1].probability, responses[0].probability);
   assert.equal(responses[3].probability, 0.9);
   const restarted = createController(f.storage, { classifyPost: () => assert.fail("cache survives restart") }, () => new Date(2026, 11, 9, 15).getTime());
   assert.equal((await restarted({ type: "classify", post: { title: "A", subreddit: "accelerate" } })).probability, 0.9);
+});
+
+test("concurrent successes and shorter failures cannot erase or shorten a shared cooldown", { timeout: 3000 }, async () => {
+  const pending = [];
+  let started;
+  const allStarted = new Promise(resolve => { started = resolve; });
+  const now = new Date(2026, 11, 9, 12).getTime();
+  const f = fixture({}, { classifyPost: () => new Promise((resolve, reject) => {
+    pending.push({ resolve, reject });
+    if (pending.length === 3) started();
+  }) }, () => now);
+  const long = f.classify("Long failure");
+  const short = f.classify("Short failure");
+  const success = f.classify("Success");
+  await allStarted;
+  pending[0].reject(Object.assign(new Error("Rate limited"), { retryMs: 120000 }));
+  assert.equal((await long).retryAt, now + 120000);
+  pending[1].reject(Object.assign(new Error("Another failure"), { retryMs: 60000 }));
+  assert.equal((await short).retryAt, now + 120000);
+  pending[2].resolve({ probability: 0.8, tokens: 55 });
+  assert.equal((await success).probability, 0.8);
+  assert.equal((await f.classify("New request")).retryAt, now + 120000);
+  assert.equal((await f.classify("Success")).probability, 0.8, "cached decisions still work during cooldown");
+  assert.equal(pending.length, 3);
+});
+
+test("a request completing after midnight cannot overwrite the next day's usage", { timeout: 3000 }, async () => {
+  let now = new Date(2026, 11, 9, 23, 59).getTime();
+  let finish;
+  let started;
+  const firstStarted = new Promise(resolve => { started = resolve; });
+  const f = fixture({}, { classifyPost: post => post.title === "A"
+    ? new Promise(resolve => { finish = resolve; started(); })
+    : Promise.resolve({ probability: 0.9, tokens: 55 }) }, () => now);
+  const first = f.classify("A");
+  await firstStarted;
+  now = new Date(2026, 11, 10, 0, 1).getTime();
+  await f.classify("B");
+  finish({ probability: 0.8, tokens: 100 });
+  await first;
+  assert.deepEqual(f.state.usage, { date: "2026-12-10", requests: 1, tokens: 55 });
+  assert.equal(Object.keys(f.state.cache).length, 2);
 });
 
 test("legacy request limits do not block inference after upgrading", async () => {
@@ -342,7 +396,7 @@ test("changing votes reclassifies a post, while the same vote score reuses the s
   assert.deepEqual(votes, [0, 1, null]);
 });
 
-test("Twitter uses independent policy and threshold while sharing queue, cache and lifetime statistics", async () => {
+test("Twitter uses independent policy and threshold while sharing cache and lifetime statistics", async () => {
   const received = [];
   const f = fixture({ settings: { model: "test", policy: "Reddit policy", twitterPolicy: "Twitter policy", twitterThreshold: 0.95 } }, {
     classifyPost: async (post, settings) => {
@@ -352,15 +406,15 @@ test("Twitter uses independent policy and threshold while sharing queue, cache a
   });
   const twitter = { type: "classify", platform: "twitter", post: { text: "A tweet", author: "Example" } };
   await Promise.all([f.classify("Reddit post"), f.handle(twitter), f.handle(twitter)]);
-  assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "Twitter policy"]);
-  assert.equal(f.state.usage.requests, 2);
+  assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "Twitter policy", "Twitter policy"]);
+  assert.equal(f.state.usage.requests, 3);
   const report = { type: "decision", platform: "twitter", id: "tw_123", title: "A tweet", post: twitter.post, probability: 0.9 };
   await f.handle(report);
   assert.equal(f.state.recentFlags[0].flagged, false, "Twitter threshold overrides Reddit threshold");
   assert.equal(f.state.recentFlags[0].policy, "Twitter policy");
   await f.handle({ type: "save", settings: { ...f.state.settings, twitterThreshold: 0.5 } }, true);
   await f.handle(twitter);
-  assert.equal(received.length, 2, "threshold changes reuse cached Twitter probabilities");
+  assert.equal(received.length, 3, "threshold changes reuse cached Twitter probabilities");
   await f.handle(report);
   await f.handle({ type: "flagged", id: "t3_123", title: "Reddit post" });
   assert.equal(f.state.flagStats.total.all, 2, "platform-qualified IDs cannot collide");

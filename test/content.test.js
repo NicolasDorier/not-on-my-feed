@@ -82,6 +82,21 @@ test("zero-score posts use the model and are reclassified when their score chang
   assert.equal(f.calls.length, 2);
 });
 
+test("posts in the same feed classify concurrently and a slow request does not delay other decisions", async t => {
+  let finish;
+  const f = fixture(t, modern("a") + modern("b"), {}, post => post.title === "Post a"
+    ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ probability: 0.9 }));
+  await until(() => f.reports.some(report => report.id === "t3_b"));
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), false);
+  assert.equal(f.document.querySelectorAll("article")[1].classList.contains("venice-post--hidden"), true);
+  f.document.body.append(f.document.createElement("div"));
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(f.calls.length, 2, "rescans do not restart an already-pending post");
+  finish({ probability: 0.1 });
+  await until(() => f.reports.some(report => report.id === "t3_a"));
+});
+
 test("opened posts are never hidden, including zero-score permalinks without trailing slash", async t => {
   const f = fixture(t, modern("a", "accelerate", 0) + modern("b"), {}, undefined, "/r/accelerate/comments/a");
   await until(() => f.calls.length === 1 && f.document.querySelector(".venice-post--hidden"));
