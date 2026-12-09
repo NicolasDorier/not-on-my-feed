@@ -1,4 +1,4 @@
-import { availableModels, buildRequest, parseScores } from "./core.js";
+import { availableModels, buildRequest, parseProbability } from "./core.js";
 
 const BASE_URL = "https://api.venice.ai/api/v1";
 
@@ -48,9 +48,9 @@ export async function listModels(apiKey = "", fetcher = fetch) {
 }
 
 export async function classifyPost(post, settings, apiKey, fetcher = fetch) {
-  const response = await request("/decisions", apiKey, buildRequest(post, settings.model), fetcher);
+  const response = await request("/decisions", apiKey, buildRequest(post, settings.model, settings.policy), fetcher);
   return {
-    scores: parseScores(response),
+    probability: parseProbability(response),
     tokens: (Number(response.usage?.input_tokens) || 0) + (Number(response.usage?.output_tokens) || 0)
   };
 }

@@ -14,8 +14,18 @@
       <p>A quieter feed. A clearer view of what gets filtered.</p>
     </header>
     <nav class="settings__tabs" role="tablist" aria-label="Venice Bubble">
-      <button class="settings__tab" id="review-tab" type="button" role="tab" aria-controls="review-panel" aria-selected="true">Review</button>
-      <button class="settings__tab" id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">Settings</button>
+      <button class="settings__tab" id="review-tab" type="button" role="tab" aria-controls="review-panel" aria-selected="true">
+        <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
+        Review
+      </button>
+      <button class="settings__tab" id="reddit-tab" type="button" role="tab" aria-controls="reddit-panel" aria-selected="false" tabindex="-1">
+        <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="15" rx="9" ry="6"/><path d="m12 9 2-6 4 1M4 11a2.5 2.5 0 1 0-2 4m18-4a2.5 2.5 0 1 1 2 4M8 17c2 2 6 2 8 0"/><circle cx="20" cy="4" r="2"/><circle cx="8" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
+        Reddit
+      </button>
+      <button class="settings__tab" id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">
+        <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3m6 0h7M4 17h7m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
+        Settings
+      </button>
     </nav>
     <p class="settings__status" role="status" aria-live="polite"></p>
 
@@ -26,67 +36,52 @@
           <div class="settings__stat"><span>All-time flags</span><strong class="settings__flagged-total">0</strong></div>
         </div>
         <details class="settings__learn-more">
-          <summary>Breakdown &amp; counting details</summary>
-          <div class="settings__table-wrapper">
-            <table class="settings__stats-table">
-              <thead><tr><th scope="col">Reason</th><th scope="col">Today</th><th scope="col">All time</th></tr></thead>
-              <tbody>
-                <tr><th scope="row">Negative</th><td class="settings__count" data-period="today" data-kind="doom">0</td><td class="settings__count" data-period="total" data-kind="doom">0</td></tr>
-                <tr><th scope="row">Smug / opponents</th><td class="settings__count" data-period="today" data-kind="antis">0</td><td class="settings__count" data-period="total" data-kind="antis">0</td></tr>
-                <tr><th scope="row">Zero score</th><td class="settings__count" data-period="today" data-kind="score">0</td><td class="settings__count" data-period="total" data-kind="score">0</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="settings__hint">Each post counts once per local day across tabs and reloads, including tag-only mode. All-time flags sum these daily counts. Revealing a post does not subtract it.</p>
+          <summary>Counting details</summary>
+          <p class="settings__hint">Each post counts once per local day across tabs and reloads. All-time flags sum these daily counts. Opening a post from history does not subtract it.</p>
           <p class="settings__stats-date settings__hint"></p>
         </details>
       </section>
 
       <section class="settings__panel" aria-labelledby="history-heading">
         <div class="settings__section-heading">
-          <h2 id="history-heading">Recently flagged</h2>
+          <h2 id="history-heading">Recent activity</h2>
           <details class="settings__overflow">
             <summary>More actions</summary>
             <button class="settings__clear-history settings__button--danger" type="button">Clear review history</button>
           </details>
         </div>
         <p class="settings__hint">Latest 100 posts. Expand a row to inspect the decision; click a title to open Reddit.</p>
-        <div class="settings__filters" role="group" aria-label="Filter review history">
-          <button class="settings__filter" type="button" data-kind="all" aria-pressed="true">All</button>
-          <button class="settings__filter" type="button" data-kind="doom" aria-pressed="false">Negative</button>
-          <button class="settings__filter" type="button" data-kind="antis" aria-pressed="false">Smug</button>
-          <button class="settings__filter" type="button" data-kind="score" aria-pressed="false">Zero score</button>
-        </div>
         <div class="settings__history"></div>
       </section>
     </div>
 
-    <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
-      <form class="settings__form">
+    <form class="settings__form" novalidate>
+      <div id="reddit-panel" role="tabpanel" aria-labelledby="reddit-tab" hidden>
+        <section class="settings__panel" aria-labelledby="rules-heading">
+          <h2 id="rules-heading">Feed filtering</h2>
+          <section class="settings__state-reference" aria-labelledby="state-heading">
+            <h3 id="state-heading">State sent to Jev</h3>
+            <p>One post per request, available as <code>state.post</code>.</p>
+            <pre class="settings__state-example"><code>{
+  "post": {
+    "title": "New AI research breakthrough",
+    "body": "Visible text preview from the feed.",
+    "subreddit": "accelerate",
+    "voteScore": 12
+  }
+}</code></pre>
+          </section>
+          <label class="settings__field"><span>Filtering policy</span><textarea name="policy" rows="9" maxlength="10000" required></textarea></label>
+          <p class="settings__hint">Describe what to flag, what to keep and which subreddits to target.</p>
+          <label class="settings__field"><span>Filtering threshold (%)</span><input type="number" name="threshold" min="0" max="100" step="1" required></label>
+          <p class="settings__hint">Posts are removed when their flag probability exceeds this threshold. Higher values hide fewer posts.</p>
+        </section>
+      </div>
+      <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
         <section class="settings__panel">
           <label class="settings__check settings__enable"><input class="btcpay-toggle" type="checkbox" name="enabled"> Enable filtering</label>
           <p class="settings__hint">Changes apply to open Reddit tabs when saved.</p>
         </section>
-        <section class="settings__panel" aria-labelledby="rules-heading">
-          <h2 id="rules-heading">Feed filters</h2>
-          <label class="settings__field"><span>AI-filtered subreddits</span><input name="subreddits" placeholder="accelerate" spellcheck="false"></label>
-          <p class="settings__hint">Comma or space separated. The rules target AI and progress discussions.</p>
-          <fieldset class="settings__rules">
-            <legend>What to filter</legend>
-            <label class="settings__check"><input class="btcpay-toggle" type="checkbox" name="hideDoom"> Negative about AI or progress</label>
-            <label class="settings__check"><input class="btcpay-toggle" type="checkbox" name="hideAntis"> Smug or mainly about AI opponents</label>
-            <label class="settings__check"><input class="btcpay-toggle" type="checkbox" name="hideZeroScore"> Posts at 0 votes or fewer — everywhere on Reddit</label>
-          </fieldset>
-          <div class="settings__grid">
-            <div class="settings__field">
-              <label for="mode">Flagged posts</label>
-              <select id="mode" name="mode"><option value="remove">Remove</option><option value="stub">Collapse with a Show button</option><option value="tag">Tag only (preview)</option></select>
-            </div>
-            <label class="settings__field"><span>Filtering threshold (%)</span><input type="number" name="threshold" min="50" max="99" step="1" required></label>
-          </div>
-          <details class="settings__learn-more"><summary>Choosing a threshold</summary><p class="settings__hint">Higher thresholds hide fewer posts. Decision models return yes/no probabilities, not guarantees. Start with Tag only to check the model’s judgment.</p></details>
-        </section>
-
         <section class="settings__panel" aria-labelledby="venice-heading">
           <h2 id="venice-heading">Venice connection</h2>
           <label class="settings__field"><span>Venice API key</span><input type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste an inference key"></label>
@@ -99,25 +94,24 @@
           <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
           <details class="settings__learn-more"><summary>About models &amp; pricing</summary><p class="settings__hint">Only Venice decision models such as Jev are listed. The Decisions API is beta. Prices are USD per million input/output tokens; privacy labels come from Venice. Refresh uses the entered or saved key to check availability. There is no extension-side spending cap.</p></details>
         </section>
-        <div class="settings__actions" hidden>
-          <span>Unsaved changes</span>
-          <div class="settings__row">
-            <button class="settings__discard settings__button--secondary" type="button">Discard changes</button>
-            <button class="settings__save" type="submit">Save settings</button>
-          </div>
+        <details class="settings__panel settings__diagnostics">
+          <summary>Advanced &amp; diagnostics</summary>
+          <p class="settings__usage"></p>
+          <p class="settings__last-error" role="status"></p>
+          <button class="settings__clear-cache settings__button--secondary" type="button">Clear classification cache</button>
+        </details>
+      </div>
+      <div class="settings__actions" hidden>
+        <span>Unsaved changes</span>
+        <div class="settings__row">
+          <button class="settings__discard settings__button--secondary" type="button">Discard changes</button>
+          <button class="settings__save" type="submit">Save settings</button>
         </div>
-      </form>
-
-      <details class="settings__panel settings__diagnostics">
-        <summary>Advanced &amp; diagnostics</summary>
-        <p class="settings__usage"></p>
-        <p class="settings__last-error" role="status"></p>
-        <button class="settings__clear-cache settings__button--secondary" type="button">Clear classification cache</button>
-      </details>
-    </div>
+      </div>
+    </form>
     <details class="settings__privacy">
       <summary>Privacy &amp; local storage</summary>
-      <p>Titles, subreddit names and up to 500 characters of visible post text go directly to Venice. No comments, images, account details or browsing history are sent. The latest 100 flagged titles and previews are saved locally for review. Your key and history are unencrypted in this browser profile. Clearing review history keeps counters and cached classifications intact; posts can reappear when encountered again.</p>
+      <p>Your filtering policy, titles, subreddit names, vote scores and up to 500 characters of visible post text go directly to Venice. No comments, images, account details or browsing history are sent. The latest 100 flagged titles, previews, vote scores and policy snapshots are saved locally for review. Your key and history are unencrypted in this browser profile. Clearing review history keeps counters and cached classifications intact; posts can reappear when encountered again.</p>
     </details>
   </main>
 </body>

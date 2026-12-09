@@ -13,7 +13,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const url = new URL(sender.url);
     reddit = url.protocol === "https:" && (url.hostname === "reddit.com" || url.hostname.endsWith(".reddit.com"));
   } catch { /* Only extension pages and Reddit content scripts are accepted. */ }
-  if (!trusted && (!reddit || !["settings", "classify", "flagged"].includes(message?.type))) return false;
+  if (!trusted && (!reddit || !["settings", "classify", "flagged", "decision"].includes(message?.type))) return false;
   ready.then(() => handle(message, trusted)).then(
     result => sendResponse({ ok: true, ...result }),
     error => sendResponse({ ok: false, error: error.message || "Could not process the request." })

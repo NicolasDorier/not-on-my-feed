@@ -18,10 +18,10 @@ async function until(check) {
   assert.ok(check(), "condition did not become true");
 }
 
-function fixture(t, html, settings = {}, classify = async () => ({ scores: { doom: 0.9, antis: 0.1 } }), pathname = "/r/accelerate/") {
+function fixture(t, html, settings = {}, classify = async () => ({ probability: 0.9 }), pathname = "/r/accelerate/") {
   const dom = new JSDOM(html, { url: `https://www.reddit.com${pathname}`, runScripts: "outside-only" });
   t.after(() => dom.window.close());
-  let current = normalizeSettings({ model: "test", mode: "stub", ...settings });
+  let current = normalizeSettings({ model: "test", ...settings });
   const calls = [];
   const reports = [];
   let onMessage;
@@ -29,7 +29,7 @@ function fixture(t, html, settings = {}, classify = async () => ({ scores: { doo
     runtime: {
       sendMessage: async message => {
         if (message.type === "settings") return { ok: true, settings: current, hasApiKey: true };
-        if (message.type === "flagged") {
+        if (message.type === "decision") {
           reports.push(message);
           return { ok: true };
         }
@@ -50,82 +50,84 @@ function fixture(t, html, settings = {}, classify = async () => ({ scores: { doo
   };
 }
 
-test("modern and old Reddit posts are classified from title and body", async t => {
+test("modern and old Reddit posts are classified from title, body and vote score", async t => {
   const f = fixture(t, modern() + old);
-  await until(() => f.document.querySelectorAll(".venice-filter").length === 2);
+  await until(() => f.document.querySelectorAll(".venice-post--hidden").length === 3);
   assert.equal(f.calls.length, 2);
   assert.equal(f.calls[0].body, "Body a");
   assert.equal(f.calls[1].body, "Preview body");
+  assert.deepEqual(f.calls.map(post => post.voteScore), [10, 10]);
   assert.equal(f.document.querySelectorAll(".venice-post--hidden").length, 3, "two posts and a divider hidden");
-  f.document.querySelector(".venice-filter__show").click();
-  assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), false);
-  assert.equal(f.document.querySelector("hr").classList.contains("venice-post--hidden"), false);
+  assert.equal(f.document.querySelector("button"), null, "removed posts have no Show or Keep visible control");
 });
 
-test("score rule applies everywhere without API calls, and rescans when voted back up", async t => {
-  const f = fixture(t, modern("a", "unrelated", 0));
-  await until(() => f.document.querySelector(".venice-filter"));
-  assert.equal(f.calls.length, 0);
+test("zero-score posts use the model and are reclassified when their score changes", async t => {
+  const f = fixture(t, modern("a", "accelerate", 0), {}, async post => ({ probability: post.voteScore <= 0 ? 0.9 : 0.1 }));
+  await until(() => f.document.querySelector(".venice-post--hidden"));
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls[0].voteScore, 0);
   assert.equal(f.reports.length, 1);
-  assert.equal(f.reports[0].kind, "score");
+  assert.equal(f.reports[0].probability, 0.9);
+  assert.equal(f.reports[0].voteScore, 0);
   f.document.querySelector("shreddit-post").setAttribute("score", "1");
-  await until(() => !f.document.querySelector(".venice-filter"));
+  await until(() => f.calls.length === 2 && !f.document.querySelector(".venice-post--hidden"));
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
-  assert.equal(f.reports.length, 1, "mode and settings changes do not report the same post repeatedly");
-  assert.equal(f.calls.length, 0);
+  await until(() => f.reports.length === 2);
+  assert.equal(f.reports[1].probability, 0.1, "a newly kept post updates review activity");
+  assert.equal(f.calls[1].voteScore, 1);
+  f.document.querySelector("shreddit-post").setAttribute("score", "0");
+  await until(() => f.reports.length === 3);
+  assert.equal(f.reports[2].probability, 0.9, "returning to a cached decision updates activity again");
+  assert.equal(f.calls.length, 2);
 });
 
 test("opened posts are never hidden, including zero-score permalinks without trailing slash", async t => {
   const f = fixture(t, modern("a", "accelerate", 0) + modern("b"), {}, undefined, "/r/accelerate/comments/a");
-  await until(() => f.calls.length === 1 && f.document.querySelector(".venice-filter"));
+  await until(() => f.calls.length === 1 && f.document.querySelector(".venice-post--hidden"));
   assert.equal(f.calls[0].title, "Post b");
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), false);
 });
 
-test("unknown scores and non-target subreddits are not silently treated as downvoted", async t => {
-  const f = fixture(t, modern("a", "other", null) + modern("b", "accelerate", null), {}, async () => ({ scores: { doom: 0.1, antis: 0.2 } }));
-  await until(() => f.calls.length === 1);
+test("all subreddits reach the model, including unknown vote scores", async t => {
+  const f = fixture(t, modern("a", "other", 0) + modern("b", "accelerate", null), {}, async () => ({ probability: 0.2 }));
+  await until(() => f.calls.length === 2);
   await new Promise(resolve => setTimeout(resolve, 300));
-  assert.equal(f.calls[0].title, "Post b");
+  assert.equal(f.calls[0].subreddit, "other");
+  assert.equal(f.calls[0].voteScore, 0);
+  assert.equal(f.calls[1].voteScore, null);
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
 });
 
-test("mode, threshold, subreddit and enabled changes restore posts correctly", async t => {
-  const f = fixture(t, modern());
-  await until(() => f.document.querySelector(".venice-filter"));
-  f.settings({ mode: "tag" });
-  await until(() => f.document.querySelector(".venice-post--tagged"));
-  assert.equal(f.document.querySelector(".venice-post--hidden"), null);
-  f.settings({ threshold: 0.99 });
-  await until(() => !f.document.querySelector(".venice-filter"));
-  f.settings({ threshold: 0.7, mode: "remove" });
+test("threshold and enabled changes restore posts correctly", async t => {
+  const f = fixture(t, modern(), {}, async () => ({ probability: 0.9 }));
   await until(() => f.document.querySelector(".venice-post--hidden"));
-  f.settings({ subreddits: ["other"] });
+  f.settings({ threshold: 0.99 });
   await until(() => !f.document.querySelector(".venice-post--hidden"));
-  f.settings({ subreddits: ["accelerate"], mode: "stub" });
-  await until(() => f.document.querySelector(".venice-filter"));
+  f.settings({ threshold: 0.7 });
+  await until(() => f.document.querySelector(".venice-post--hidden"));
   f.settings({ enabled: false });
-  await until(() => !f.document.querySelector(".venice-filter"));
+  await until(() => !f.document.querySelector(".venice-post--hidden"));
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
 });
 
-test("infinite-scroll additions are classified; disabled categories do not hide", async t => {
-  const f = fixture(t, modern(), { hideDoom: false }, async () => ({ scores: { doom: 0.99, antis: 0.1 } }));
+test("infinite-scroll additions below the threshold stay visible", async t => {
+  const f = fixture(t, modern("a", "accelerate", 0), {}, async () => ({ probability: 0.1 }));
   await until(() => f.calls.length === 1);
   f.document.body.insertAdjacentHTML("beforeend", modern("b"));
   await until(() => f.calls.length === 2);
   await new Promise(resolve => setTimeout(resolve, 250));
-  assert.equal(f.document.querySelector(".venice-filter"), null);
-  assert.equal(f.reports.length, 0, "unflagged posts are not counted");
+  assert.equal(f.document.querySelector(".venice-post--hidden"), null);
+  assert.equal(f.reports.length, 2, "kept posts are reported for review");
+  assert.ok(f.reports.every(report => report.probability === 0.1));
 });
 
 test("API failures leave posts visible and do not form an immediate retry loop", async t => {
-  const f = fixture(t, modern(), {}, async () => ({ error: "Rate limited", retryAt: Date.now() + 60000 }));
+  const f = fixture(t, modern("a", "accelerate", 0), {}, async () => ({ error: "Rate limited", retryAt: Date.now() + 60000 }));
   await until(() => f.calls.length === 1);
   f.document.body.append(f.document.createElement("div"));
   await new Promise(resolve => setTimeout(resolve, 500));
   assert.equal(f.calls.length, 1);
-  assert.equal(f.document.querySelector(".venice-filter"), null);
+  assert.equal(f.document.querySelector(".venice-post--hidden"), null);
   assert.equal(f.reports.length, 0, "API failures are not counted as flags");
 });
 
@@ -134,24 +136,50 @@ test("in-flight decisions cannot hide posts after filtering is disabled", async 
   const f = fixture(t, modern(), {}, () => new Promise(done => { resolve = done; }));
   await until(() => resolve);
   f.settings({ enabled: false });
-  resolve({ scores: { doom: 1, antis: 1 } });
+  resolve({ probability: 1 });
   await new Promise(done => setTimeout(done, 350));
-  assert.equal(f.document.querySelector(".venice-filter"), null);
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
   assert.equal(f.reports.length, 0, "stale decisions are not reported");
 });
 
-test("tag-only reports the strongest reason and the visible post details for local review", async t => {
-  const f = fixture(t, modern(), { mode: "tag" }, async () => ({ scores: { doom: 0.8, antis: 0.95 } }));
+test("legacy tag mode cannot keep a flagged post visible, and removals are recorded for review", async t => {
+  const f = fixture(t, modern(), { mode: "tag" }, async () => ({ probability: 0.95 }));
   await until(() => f.reports.length === 1);
-  assert.equal(f.document.querySelector(".venice-post--hidden"), null);
-  assert.equal(f.reports[0].kind, "antis");
+  assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), true);
+  assert.equal(f.document.querySelector("button"), null);
   assert.equal(f.reports[0].title, "Post a");
   assert.equal(f.reports[0].body, "Body a");
+  assert.equal(f.reports[0].voteScore, 10);
   assert.equal(f.reports[0].probability, 0.95);
-  assert.equal(f.reports[0].scores.doom, 0.8);
-  assert.equal(f.reports[0].mode, "tag");
   f.document.body.append(f.document.createElement("div"));
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(f.reports.length, 1);
+});
+
+test("an in-flight decision for an old vote score cannot flag the current post", async t => {
+  let resolve;
+  const f = fixture(t, modern("a", "accelerate", 0), {}, post => post.voteScore === 0
+    ? new Promise(done => { resolve = done; }) : Promise.resolve({ probability: 0.1 }));
+  await until(() => resolve);
+  f.document.querySelector("shreddit-post").setAttribute("score", "1");
+  resolve({ probability: 1 });
+  await until(() => f.calls.length === 2);
+  await new Promise(done => setTimeout(done, 250));
+  assert.equal(f.document.querySelector(".venice-post--hidden"), null);
+  assert.equal(f.reports.length, 1);
+  assert.equal(f.reports[0].voteScore, 1);
+  assert.equal(f.reports[0].probability, 0.1, "only the current decision reaches review");
+});
+
+test("flagging requires a probability strictly above the threshold, including 0 and 100 percent", async t => {
+  const f = fixture(t, modern(), { threshold: 0.5 }, async () => ({ probability: 0.5 }));
+  await until(() => f.calls.length === 1);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(f.document.querySelector(".venice-post--hidden"), null, "equality does not flag");
+  f.settings({ threshold: 0.49 });
+  await until(() => f.document.querySelector(".venice-post--hidden"));
+  f.settings({ threshold: 1 });
+  await until(() => !f.document.querySelector(".venice-post--hidden"));
+  f.settings({ threshold: 0 });
+  await until(() => f.document.querySelector(".venice-post--hidden"));
 });

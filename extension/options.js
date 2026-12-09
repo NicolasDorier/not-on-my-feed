@@ -5,13 +5,13 @@ let selectedModel = "";
 let modelOptions = [];
 let historySignature = "";
 let recentHistory = [];
-let reviewFilter = "all";
+let historyLoaded = false;
 const expandedHistory = new Set();
 let savedForm = "";
 
 const formSnapshot = () => JSON.stringify([...new FormData(form)]);
 function updateDirty() {
-  document.querySelector(".settings__actions").hidden = formSnapshot() === savedForm;
+  document.querySelector(".settings__actions").hidden = !document.getElementById("review-panel").hidden || formSnapshot() === savedForm;
 }
 
 const tabs = [...document.querySelectorAll(".settings__tab")];
@@ -23,7 +23,8 @@ function selectTab(tab) {
     button.tabIndex = selected ? 0 : -1;
     document.getElementById(button.getAttribute("aria-controls")).hidden = !selected;
   }
-  history.replaceState(null, "", tab.id === "settings-tab" ? "#settings" : "#review");
+  history.replaceState(null, "", `#${tab.id.replace(/-tab$/, "")}`);
+  updateDirty();
 }
 tabs.forEach((tab, index) => {
   tab.addEventListener("click", () => selectTab(tab));
@@ -35,17 +36,9 @@ tabs.forEach((tab, index) => {
     tabs[next].focus();
   });
 });
-selectTab(location.hash === "#settings" ? tabs[1] : tabs[0]);
+selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === location.hash) || tabs[0]);
 form.addEventListener("input", updateDirty);
 form.addEventListener("change", updateDirty);
-document.querySelectorAll(".settings__filter").forEach(button => {
-  button.addEventListener("click", () => {
-    reviewFilter = button.dataset.kind;
-    document.querySelectorAll(".settings__filter").forEach(filter => filter.setAttribute("aria-pressed", String(filter === button)));
-    historySignature = "";
-    showHistory(recentHistory);
-  });
-});
 
 async function send(message) {
   const result = await chrome.runtime.sendMessage(message);
@@ -70,33 +63,35 @@ function showModels() {
 function showStats(flagged) {
   document.querySelector(".settings__flagged-today").textContent = flagged.today.all.toLocaleString();
   document.querySelector(".settings__flagged-total").textContent = flagged.total.all.toLocaleString();
-  document.querySelectorAll(".settings__count").forEach(cell => {
-    cell.textContent = flagged[cell.dataset.period][cell.dataset.kind].toLocaleString();
-  });
   document.querySelector(".settings__stats-date").textContent = `Today: ${flagged.date} · local timezone · updates automatically`;
 }
 
 function showHistory(entries) {
+  const previousKeys = new Set(recentHistory.map(entry => `${entry.date}:${entry.id}`));
+  const animateNew = historyLoaded;
   recentHistory = entries;
+  historyLoaded = true;
   const signature = JSON.stringify(entries);
   if (signature === historySignature) return;
   historySignature = signature;
   const history = document.querySelector(".settings__history");
   const fragment = document.createDocumentFragment();
-  const reasons = { doom: "Negative", antis: "Smug / about AI opponents", score: "0 votes or fewer" };
-  const modes = { remove: "Removed", stub: "Collapsed", tag: "Tag only" };
+  const modes = { remove: "Removed", keep: "Kept visible", stub: "Collapsed", tag: "Tag only" };
   const percent = value => typeof value === "number" ? `${Math.round(value * 100)}%` : "not available";
-  const filtered = entries.filter(entry => reviewFilter === "all" || entry.kind === reviewFilter);
-  if (!filtered.length) {
+  if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "settings__history-empty";
-    empty.textContent = entries.length ? "No flagged posts match this filter." : "No review history yet. Flagged posts will appear here as you browse Reddit.";
+    empty.textContent = "No activity yet. Reviewed posts will appear here as you browse Reddit.";
     fragment.append(empty);
   }
-  for (const entry of filtered) {
+  for (const entry of entries) {
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
+    if (animateNew && !previousKeys.has(key)) {
+      item.classList.add("settings__review-item--new");
+      item.addEventListener("animationend", () => item.classList.remove("settings__review-item--new"), { once: true });
+    }
     item.open = expandedHistory.has(key);
     item.addEventListener("toggle", () => {
       if (item.isConnected) {
@@ -116,30 +111,41 @@ function showHistory(entries) {
     link.rel = "noopener noreferrer";
     link.textContent = entry.title;
     heading.append(link);
-    const reason = document.createElement("span");
-    reason.className = "settings__review-reason";
-    reason.textContent = { doom: "Negative", antis: "Smug", score: "Zero score" }[entry.kind];
     const probability = document.createElement("span");
     probability.className = "settings__review-probability";
     probability.textContent = entry.kind === "score" ? `Score ${entry.voteScore ?? "?"}` : percent(entry.probability);
-    summary.append(heading, reason, probability);
+    const outcome = document.createElement("span");
+    const isFlagged = entry.flagged !== false;
+    outcome.className = `settings__review-outcome settings__review-outcome--${isFlagged ? "flagged" : "kept"}`;
+    outcome.textContent = isFlagged ? "Flagged" : "Kept";
+    summary.append(heading, outcome, probability);
     const meta = document.createElement("p");
     meta.className = "settings__review-meta";
     meta.textContent = [
       entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
       new Date(entry.flaggedAt).toLocaleString(),
-      reasons[entry.kind], modes[entry.mode],
+      entry.kind === "score" ? "Previous vote rule" : !entry.policy ? "Previous policy" : "", modes[entry.mode],
       entry.kind === "score" ? "No AI classification" : `${entry.model} · threshold ${percent(entry.threshold)}`
-    ].join(" · ");
+    ].filter(Boolean).join(" · ");
     const scores = document.createElement("p");
     scores.className = "settings__review-scores";
     scores.textContent = entry.kind === "score"
       ? `Vote score: ${entry.voteScore ?? "not available"}`
-      : `Negative: ${percent(entry.scores?.doom)} · Smug / opponents: ${percent(entry.scores?.antis)} · Flag probability: ${percent(entry.probability)}`;
+      : `Flag probability: ${percent(entry.probability)} · Vote score: ${entry.voteScore ?? "unknown"}`;
     const body = document.createElement("p");
     body.className = "settings__review-body";
     body.textContent = entry.body || "No body preview was visible in the feed.";
     item.append(summary, meta, scores, body);
+    if (entry.policy) {
+      const policy = document.createElement("details");
+      policy.className = "settings__review-policy";
+      const label = document.createElement("summary");
+      label.textContent = "Policy used";
+      const text = document.createElement("p");
+      text.textContent = entry.policy;
+      policy.append(label, text);
+      item.append(policy);
+    }
     fragment.append(item);
   }
   history.replaceChildren(fragment);
@@ -147,10 +153,9 @@ function showHistory(entries) {
 
 async function load() {
   const result = await send({ type: "settings" });
-  for (const name of ["enabled", "hideDoom", "hideAntis", "hideZeroScore"]) field(name).checked = result.settings[name];
-  field("mode").value = result.settings.mode;
+  field("enabled").checked = result.settings.enabled;
+  field("policy").value = result.settings.policy;
   field("threshold").value = Math.round(result.settings.threshold * 100);
-  field("subreddits").value = result.settings.subreddits.join(", ");
   selectedModel = result.settings.model;
   showModels();
   document.querySelector(".settings__key-status").textContent = result.hasApiKey ? "Key saved. Leave blank to keep it." : "No key saved. Use a dedicated inference key.";
@@ -188,10 +193,17 @@ document.querySelector(".settings__refresh").addEventListener("click", event => 
 
 form.addEventListener("submit", event => {
   event.preventDefault();
+  const invalid = form.querySelector("input:invalid, select:invalid, textarea:invalid");
+  if (invalid) {
+    const panel = invalid.closest('[role="tabpanel"]');
+    selectTab(tabs.find(tab => tab.getAttribute("aria-controls") === panel.id));
+    invalid.reportValidity();
+    return;
+  }
   void run(async () => {
     const settings = {};
-    for (const name of ["enabled", "hideDoom", "hideAntis", "hideZeroScore"]) settings[name] = field(name).checked;
-    for (const name of ["model", "subreddits", "mode"]) settings[name] = field(name).value;
+    settings.enabled = field("enabled").checked;
+    for (const name of ["model", "policy"]) settings[name] = field(name).value;
     settings.threshold = Number(field("threshold").value) / 100;
     await send({ type: "save", settings, apiKey: field("apiKey").value });
     field("apiKey").value = "";

@@ -1,9 +1,7 @@
 (() => {
   const results = new Map();
-  const revealed = new Set();
   const marks = new Map();
-  const reported = new Set();
-  const labels = { doom: "Negative", antis: "Smug or about AI opponents", score: "0 votes or fewer" };
+  const reported = new Map();
   let settings;
   let hasApiKey = false;
   let generation = 0;
@@ -32,7 +30,7 @@
     };
   }
 
-  const fingerprint = post => JSON.stringify([post.id, post.subreddit, post.title, post.body]);
+  const fingerprint = post => JSON.stringify([post.id, post.subreddit, post.title, post.body, post.score]);
   const opened = post => {
     const segments = location.pathname.toLowerCase().split("/");
     const index = segments.indexOf("comments");
@@ -42,64 +40,32 @@
   function unmark(element) {
     const previous = marks.get(element);
     if (!previous) return;
-    element.classList.remove("venice-post--hidden", "venice-post--tagged");
-    previous.marker?.remove();
+    element.classList.remove("venice-post--hidden");
     previous.divider?.classList.remove("venice-post--hidden");
     marks.delete(element);
   }
 
-  function mark(post, verdict) {
-    // Count what is actually flagged, including cached decisions and tag-only mode.
-    // The background worker also deduplicates across tabs and page reloads.
-    if (!reported.has(post.id)) {
-      reported.add(post.id);
+  function report(post, probability, key) {
+    const reportKey = JSON.stringify([key, probability, settings.threshold]);
+    if (reported.get(post.id) !== reportKey) {
+      reported.set(post.id, reportKey);
+      const retry = () => { if (reported.get(post.id) === reportKey) reported.delete(post.id); };
       chrome.runtime.sendMessage({
-        type: "flagged", id: post.id, kind: verdict.kind, subreddit: post.subreddit,
+        type: "decision", id: post.id, subreddit: post.subreddit,
         title: post.title, body: post.body, voteScore: post.score,
-        probability: verdict.kind === "score" ? null : verdict.score,
-        scores: verdict.kind === "score" ? null : results.get(fingerprint(post)),
-        mode: settings.mode
+        probability
       })
-        .then(response => { if (!response?.ok) reported.delete(post.id); })
-        .catch(() => { reported.delete(post.id); });
+        .then(response => { if (!response?.ok) retry(); })
+        .catch(retry);
     }
-    const signature = JSON.stringify([settings.mode, verdict]);
-    if (marks.get(post.element)?.signature === signature) return;
-    unmark(post.element);
-    const hidden = settings.mode !== "tag";
-    post.element.classList.add(hidden ? "venice-post--hidden" : "venice-post--tagged");
-    const divider = hidden && post.element.nextElementSibling?.localName === "hr" ? post.element.nextElementSibling : null;
-    divider?.classList.add("venice-post--hidden");
-    let marker;
-    if (settings.mode !== "remove") {
-      marker = document.createElement("div");
-      marker.className = `venice-filter venice-filter--${settings.mode}`;
-      const label = document.createElement("span");
-      label.className = "venice-filter__label";
-      const probability = verdict.kind === "score" ? "" : ` · probability ${Math.round(verdict.score * 100)}%`;
-      label.textContent = `${settings.mode === "tag" ? "Would hide" : "Hidden"}: ${labels[verdict.kind]}${probability}`;
-      marker.append(label);
-      const button = document.createElement("button");
-      button.className = "venice-filter__show";
-      button.type = "button";
-      button.textContent = settings.mode === "tag" ? "Keep visible" : "Show";
-      button.addEventListener("click", event => {
-        event.preventDefault();
-        event.stopPropagation();
-        revealed.add(post.id);
-        unmark(post.element);
-      });
-      marker.append(button);
-      post.element.before(marker);
-    }
-    marks.set(post.element, { signature, marker, divider });
   }
 
-  function verdict(scores) {
-    const candidates = [];
-    if (settings.hideDoom && Number.isFinite(scores?.doom)) candidates.push({ kind: "doom", score: scores.doom });
-    if (settings.hideAntis && Number.isFinite(scores?.antis)) candidates.push({ kind: "antis", score: scores.antis });
-    return candidates.sort((a, b) => b.score - a.score).find(item => item.score >= settings.threshold);
+  function mark(post) {
+    if (marks.has(post.element)) return;
+    post.element.classList.add("venice-post--hidden");
+    const divider = post.element.nextElementSibling?.localName === "hr" ? post.element.nextElementSibling : null;
+    divider?.classList.add("venice-post--hidden");
+    marks.set(post.element, { divider });
   }
 
   function schedule(delay = 180) {
@@ -113,14 +79,14 @@
     try {
       const response = await chrome.runtime.sendMessage({
         type: "classify",
-        post: { title: post.title, body: post.body, subreddit: post.subreddit }
+        post: { title: post.title, body: post.body, subreddit: post.subreddit, voteScore: post.score }
       });
       if (started !== generation) return;
-      if (response?.scores) {
-        results.set(key, response.scores);
+      if (typeof response?.probability === "number" && Number.isFinite(response.probability) && response.probability >= 0 && response.probability <= 1) {
+        results.set(key, response.probability);
         if (results.size > 2000) results.delete(results.keys().next().value);
       } else if (response?.skipped) {
-        results.set(key, {});
+        results.set(key, null);
       } else {
         retryAt = Math.max(Date.now() + 60000, response?.retryAt || 0);
       }
@@ -139,29 +105,22 @@
       reportDay = dayKey();
       reported.clear();
     }
-    for (const [element, previous] of marks) {
-      if (!element.isConnected) {
-        previous.marker?.remove();
-        marks.delete(element);
-      }
+    for (const element of marks.keys()) {
+      if (!element.isConnected) unmark(element);
     }
     let next;
     for (const element of document.querySelectorAll("shreddit-post, .thing.link")) {
       const post = read(element);
-      if (!post.id || !post.title || !settings.enabled || opened(post) || revealed.has(post.id)) {
+      if (!post.id || !post.title || !settings.enabled || opened(post)) {
         unmark(post.element);
         continue;
       }
-      if (settings.hideZeroScore && post.score !== null && post.score <= 0) {
-        mark(post, { kind: "score", score: 1 });
-        continue;
-      }
       const key = fingerprint(post);
-      const eligible = settings.subreddits.includes(post.subreddit) && (settings.hideDoom || settings.hideAntis);
-      const reason = eligible ? verdict(results.get(key)) : null;
-      if (reason) mark(post, reason);
+      const probability = results.get(key);
+      if (Number.isFinite(probability)) report(post, probability, key);
+      if (Number.isFinite(probability) && probability > settings.threshold) mark(post);
       else unmark(post.element);
-      if (eligible && hasApiKey && settings.model && !results.has(key) && !next) next = { post, key };
+      if (hasApiKey && settings.model && !results.has(key) && !next) next = { post, key };
     }
     if (next && !busy) {
       if (Date.now() >= retryAt) void classify(next.post, next.key);
@@ -178,6 +137,7 @@
       settings = response.settings;
       hasApiKey = response.hasApiKey;
       results.clear();
+      reported.clear();
       retryAt = 0;
       for (const element of marks.keys()) unmark(element);
       scan();

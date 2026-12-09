@@ -1,30 +1,3 @@
 .venice-post--hidden {
   display: none !important;
 }
-.venice-post--tagged {
-  outline: 2px solid #db9235 !important;
-  outline-offset: -2px;
-}
-.venice-filter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 8px 0;
-  padding: 10px 14px;
-  border: 1px solid #b17b32;
-  border-radius: 8px;
-  background: #302818;
-  color: #ffe1ad;
-  font: 13px/1.5 system-ui, sans-serif;
-}
-.venice-filter__show {
-  flex-shrink: 0;
-  padding: 3px 10px;
-  border: 1px solid currentColor;
-  border-radius: 5px;
-  color: inherit;
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-}

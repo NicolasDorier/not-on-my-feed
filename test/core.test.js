@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableModels, buildRequest, cacheKey, normalizeSettings, parseScores } from "../extension/core.js";
+import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
 import { classifyPost, listModels } from "../extension/venice.js";
 
-const decision = (scores = {}) => ({
-  answers: Object.fromEntries(Object.entries(scores || {}).map(([kind, noul]) => [kind, { type: "noul", noul }])),
+const decision = probability => ({
+  answers: { flagged: { type: "noul", noul: probability } },
   usage: { input_tokens: 120, output_tokens: 3 }
 });
 
-test("settings normalize subreddit names and clamp the filtering threshold", () => {
-  const settings = normalizeSettings({ subreddits: "r/Accelerate, /r/AI accelerate !bad", threshold: 500, mode: "invalid" });
-  assert.deepEqual(settings.subreddits, ["accelerate", "ai"]);
-  assert.equal(settings.threshold, 0.99);
-  assert.equal(settings.mode, "remove");
-  assert.deepEqual(normalizeSettings({ subreddits: "" }).subreddits, []);
+test("settings clamp the filtering threshold and normalize the policy", () => {
+  const settings = normalizeSettings({ threshold: 500 });
+  assert.equal(settings.threshold, 1);
+  assert.equal(normalizeSettings({ threshold: -1 }).threshold, 0);
+  assert.equal(normalizeSettings().threshold, 0.5);
+  assert.equal(normalizeSettings({ threshold: 0.7, hideDoom: true, hideAntis: true }).threshold, 0.7, "saved thresholds survive upgrades");
+  assert.equal(normalizeSettings({ policy: " \n " }).policy, DEFAULT_POLICY);
+  assert.equal(normalizeSettings({ policy: "x".repeat(11000) }).policy.length, 10000);
 });
 
 test("request bounds untrusted post data separately from instructions", () => {
@@ -22,7 +24,7 @@ test("request bounds untrusted post data separately from instructions", () => {
   assert.equal(post.title.length, 300);
   assert.equal(post.body.length, 500);
   assert.equal(request.model, "example");
-  assert.deepEqual(Object.keys(request.questions), ["doom", "antis"]);
+  assert.deepEqual(Object.keys(request.questions), ["flagged"]);
   for (const question of Object.values(request.questions)) {
     assert.equal(question.type, "noul");
     assert.deepEqual(Object.keys(question.criteria), ["true", "false"]);
@@ -30,22 +32,34 @@ test("request bounds untrusted post data separately from instructions", () => {
 });
 
 test("incomplete, wrong-type or out-of-range decision answers never hide a post", () => {
-  assert.deepEqual(parseScores(decision({ doom: 0.7, antis: 0 })), { doom: 0.7, antis: 0 });
-  for (const scores of [null, {}, { doom: "0.9", antis: 0 }, { doom: 1.1, antis: 0 }, { doom: 0, antis: -1 }]) {
-    assert.throws(() => parseScores(decision(scores)));
+  for (const probability of [0, 0.7, 1]) assert.equal(parseProbability(decision(probability)), probability);
+  for (const probability of [null, undefined, "0.9", 1.1, -1, NaN, Infinity]) {
+    assert.throws(() => parseProbability(decision(probability)));
   }
-  assert.throws(() => parseScores({ answers: { doom: { type: "choice", noul: 0.9 }, antis: { type: "noul", noul: 0.8 } } }));
-  assert.throws(() => parseScores({ choices: [{ message: { content: '{"doom":1,"antis":1}' } }] }), "chat output isn't accepted as a decision");
+  assert.throws(() => parseProbability({ answers: { flagged: { type: "choice", noul: 0.9 } } }));
+  assert.throws(() => parseProbability({ answers: { doom: { type: "noul", noul: 1 }, antis: { type: "noul", noul: 1 } } }), "old category answers are not accepted");
+  assert.throws(() => parseProbability({ choices: [{ message: { content: '{"flagged":1}' } }] }), "chat output isn't accepted as a decision");
 });
 
-test("cache follows model, body, subreddit and meaningful title changes", async () => {
+test("cache follows model, body, subreddit, vote score and meaningful title changes", async () => {
   const post = { title: "A new model", body: "It works well", subreddit: "accelerate" };
   const key = await cacheKey(post, "one");
   assert.equal(key, await cacheKey({ ...post, title: " A   new model " }, "one"));
-  for (const change of [{ body: "It failed" }, { subreddit: "ai" }, { title: "Another model" }]) {
+  for (const change of [{ body: "It failed" }, { subreddit: "ai" }, { title: "Another model" }, { voteScore: 0 }, { voteScore: -1 }, { voteScore: 100 }]) {
     assert.notEqual(key, await cacheKey({ ...post, ...change }, "one"));
   }
   assert.notEqual(key, await cacheKey(post, "two"));
+  assert.notEqual(key, await cacheKey(post, "one", "Flag advertisements."));
+  assert.equal(key, await cacheKey({ ...post, voteScore: null }, "one"), "missing scores are unknown, not zero");
+});
+
+test("numeric vote scores are passed to Jev without turning unknown or invalid scores into zero", () => {
+  for (const voteScore of [0, -3, 42]) {
+    assert.equal(buildRequest({ voteScore }, "test").state.post.voteScore, voteScore);
+  }
+  for (const voteScore of [undefined, null, "", "0", "hidden", NaN, Infinity]) {
+    assert.equal(normalizePost({ voteScore }).voteScore, null);
+  }
 });
 
 test("model discovery includes Jev without chat capabilities and excludes every chat model", () => {
@@ -69,17 +83,19 @@ test("Venice adapter authenticates account discovery and uses only the Decisions
   const calls = [];
   const fetcher = async (url, options) => {
     calls.push({ url, options });
-    return Response.json(url.includes("/models") ? { data: [] } : decision({ doom: 0.1, antis: 0.8 }));
+    return Response.json(url.includes("/models") ? { data: [] } : decision(0.8));
   };
   assert.deepEqual(await listModels("private-key", fetcher), []);
-  const result = await classifyPost({ title: "Example" }, { model: "test" }, "private-key", fetcher);
+  const result = await classifyPost({ title: "Example", voteScore: 0 }, { model: "test", policy: "Flag advertisements." }, "private-key", fetcher);
   assert.equal(calls[0].url, "https://api.venice.ai/api/v1/models?type=decision");
   assert.equal(calls[0].options.headers.Authorization, "Bearer private-key");
   assert.equal(calls[1].url, "https://api.venice.ai/api/v1/decisions");
   assert.equal(calls[1].options.headers.Authorization, "Bearer private-key");
   assert.equal(calls[1].options.redirect, "error");
   assert.equal(result.tokens, 123);
-  assert.equal(result.scores.antis, 0.8);
+  assert.equal(result.probability, 0.8);
+  assert.ok(JSON.parse(calls[1].options.body).questions.flagged.instructions.includes("Flag advertisements."), "the saved policy is sent to Venice");
+  assert.equal(JSON.parse(calls[1].options.body).state.post.voteScore, 0);
   assert.equal(calls.length, 2, "no chat discovery or fallback");
 });
 
