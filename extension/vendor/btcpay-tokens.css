@@ -1,0 +1,82 @@
+/*
+ * Selected design tokens adapted from btcpayserver/btcpayserver-design
+ * commit 7ab2b7179474a439c0166fa3ff9bbe8333069775.
+ * Sources: src/design/{colors,fonts,spaces,variables}.js,
+ * src/styles/variables/theme.css and src/bootstrap/_variables.scss.
+ * See BTCPAY-LICENSE.txt. No Bootstrap runtime is required.
+ */
+:root {
+  color-scheme: light dark;
+  --btcpay-brand-primary: #51b13e;
+  --btcpay-brand-tertiary: #1e7a44;
+  --btcpay-white: #fff;
+  --btcpay-font-family-base: "Open Sans", "Helvetica Neue", Arial, sans-serif;
+  --btcpay-font-family-monospace: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --btcpay-font-size-s: 12px;
+  --btcpay-font-size-m: 14px;
+  --btcpay-font-size-l: 20px;
+  --btcpay-font-size-xl: 28px;
+  --btcpay-font-size-xxl: 36px;
+  --btcpay-font-weight-normal: 400;
+  --btcpay-font-weight-semibold: 600;
+  --btcpay-font-weight-bold: 700;
+  --btcpay-space-xs: 4px;
+  --btcpay-space-s: 8px;
+  --btcpay-space-m: 16px;
+  --btcpay-space-l: 32px;
+  --btcpay-space-xl: 64px;
+  --btcpay-border-radius: .25rem;
+  --btcpay-border-radius-l: .5rem;
+  --btcpay-transition-duration-fast: .2s;
+
+  --btcpay-body-bg: #f8f9fa;
+  --btcpay-bg-tile: #fff;
+  --btcpay-body-text: #292929;
+  --btcpay-body-text-muted: #8f979e;
+  --btcpay-body-border-light: #e9ecef;
+  --btcpay-body-border-medium: #dee2e6;
+  --btcpay-header-bg: #fff;
+  --btcpay-form-bg: #fff;
+  --btcpay-form-bg-disabled: #e9ecef;
+  --btcpay-form-text: #292929;
+  --btcpay-form-text-label: #495057;
+  --btcpay-form-border: #dee2e6;
+  --btcpay-form-border-check: #ced4da;
+  --btcpay-primary: var(--btcpay-brand-primary);
+  --btcpay-primary-accent: #2e8a1b;
+  --btcpay-primary-text: #fff;
+  --btcpay-primary-shadow: rgba(81, 177, 62, .5);
+  --btcpay-secondary: #fff;
+  --btcpay-secondary-text: var(--btcpay-primary);
+  --btcpay-secondary-border: #dee2e6;
+  --btcpay-success-dim-bg: #eefaeb;
+  --btcpay-success-dim-text: #205928;
+  --btcpay-danger: #e11900;
+  --btcpay-danger-accent: #870f00;
+  --btcpay-danger-dim-bg: #ffefed;
+  --btcpay-danger-dim-text: #5a0a00;
+
+  /* Use upstream's darker neutral for small helper text to retain contrast. */
+  --qh-text-muted: #6c757d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --btcpay-body-bg: #161b22;
+    --btcpay-bg-tile: #0d1117;
+    --btcpay-body-text: #fff;
+    --btcpay-body-text-muted: #8b949e;
+    --btcpay-body-border-light: #21262d;
+    --btcpay-body-border-medium: #30363d;
+    --btcpay-header-bg: #0d1117;
+    --btcpay-form-bg: #0d1117;
+    --btcpay-form-bg-disabled: #21262d;
+    --btcpay-form-text: #c9d1d9;
+    --btcpay-form-text-label: #f0f6fc;
+    --btcpay-form-border: #21262d;
+    --btcpay-form-border-check: #484f58;
+    --btcpay-primary-accent: var(--btcpay-brand-tertiary);
+    --btcpay-secondary: transparent;
+    --qh-text-muted: var(--btcpay-body-text-muted);
+  }
+}

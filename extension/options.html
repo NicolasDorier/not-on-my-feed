@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Venice Bubble</title>
+  <link rel="stylesheet" href="options.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main class="settings">
+    <header class="settings__header">
+      <span class="settings__badge">Your feed, your rules</span>
+      <h1>Venice Bubble</h1>
+      <p>Manage your Reddit filters, review flagged posts and configure your Venice connection.</p>
+    </header>
+    <p class="settings__status" role="status" aria-live="polite"></p>
+    <section class="settings__panel" aria-labelledby="stats-heading">
+      <h2 id="stats-heading">Posts flagged</h2>
+      <div class="settings__stats" aria-live="polite">
+        <div class="settings__stat"><span>Today</span><strong class="settings__flagged-today">0</strong></div>
+        <div class="settings__stat"><span>All-time flags</span><strong class="settings__flagged-total">0</strong></div>
+      </div>
+      <div class="settings__table-wrapper">
+        <table class="settings__stats-table">
+          <caption class="settings__hint">Breakdown by first flag reason</caption>
+          <thead><tr><th scope="col">Reason</th><th scope="col">Today</th><th scope="col">All time</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Negative</th><td class="settings__count" data-period="today" data-kind="doom">0</td><td class="settings__count" data-period="total" data-kind="doom">0</td></tr>
+            <tr><th scope="row">Smug / about AI opponents</th><td class="settings__count" data-period="today" data-kind="antis">0</td><td class="settings__count" data-period="total" data-kind="antis">0</td></tr>
+            <tr><th scope="row">0 votes or fewer</th><td class="settings__count" data-period="today" data-kind="score">0</td><td class="settings__count" data-period="total" data-kind="score">0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="settings__hint">Counts start with this update. Each post counts once per local day across tabs and reloads, including tag-only mode. All-time flags sum these daily counts; revealing a post does not subtract it.</p>
+      <p class="settings__stats-date settings__hint"></p>
+    </section>
+    <section class="settings__panel" aria-labelledby="history-heading">
+      <div class="settings__section-heading">
+        <h2 id="history-heading">Recently flagged</h2>
+        <button class="settings__clear-history settings__button--secondary" type="button">Clear review history</button>
+      </div>
+      <p class="settings__hint">The latest 100 flagged posts, newest first, recorded once per post per local day. Review the title, visible text preview and scores, or open the original post to judge the filter. History starts with this update.</p>
+      <p class="settings__hint">Titles and previews are stored only in this browser profile. Clearing history keeps your counters and classification cache intact.</p>
+      <div class="settings__history"></div>
+    </section>
+    <form class="settings__form">
+      <section class="settings__panel" aria-labelledby="filtering-heading">
+        <h2 id="filtering-heading">Your bubble</h2>
+        <label class="settings__check"><input type="checkbox" name="enabled"> Enable filtering</label>
+        <p class="settings__hint">Settings apply to open Reddit tabs when you save. Start with Tag only to check the model’s judgment.</p>
+      </section>
+
+      <section class="settings__panel" aria-labelledby="venice-heading">
+        <h2 id="venice-heading">Venice connection</h2>
+        <label class="settings__field">
+          <span>Venice API key</span>
+          <input type="password" name="apiKey" autocomplete="off" spellcheck="false" placeholder="Paste an inference key">
+        </label>
+        <p class="settings__key-status settings__hint"></p>
+        <div class="settings__row">
+          <a href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">Get a key</a>
+          <button class="settings__remove-key settings__button--danger" type="button">Forget key</button>
+        </div>
+        <div class="settings__field">
+          <label for="model">Model</label>
+          <select id="model" name="model" required><option value="">Refresh models to choose</option></select>
+        </div>
+        <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
+        <p class="settings__hint">Only decision models such as Jev are listed. They use Venice’s beta Decisions API, not chat completions. Prices are USD per million input/output tokens; privacy labels come from Venice. Refresh uses the entered or saved key to check account availability.</p>
+      </section>
+
+      <section class="settings__panel" aria-labelledby="rules-heading">
+        <h2 id="rules-heading">Feed filters</h2>
+        <label class="settings__field">
+          <span>AI-filtered subreddits</span>
+          <input name="subreddits" placeholder="accelerate" spellcheck="false">
+        </label>
+        <p class="settings__hint">Comma or space separated. The rules target AI and progress discussions.</p>
+        <fieldset class="settings__rules">
+          <legend>What to filter</legend>
+          <label class="settings__check"><input type="checkbox" name="hideDoom"> Negative about AI or progress</label>
+          <label class="settings__check"><input type="checkbox" name="hideAntis"> Smug or mainly about AI opponents</label>
+          <label class="settings__check"><input type="checkbox" name="hideZeroScore"> Posts at 0 votes or fewer — everywhere on Reddit</label>
+        </fieldset>
+        <div class="settings__grid">
+          <div class="settings__field">
+            <label for="mode">Flagged posts</label>
+            <select id="mode" name="mode">
+              <option value="remove">Remove</option>
+              <option value="stub">Collapse with a Show button</option>
+              <option value="tag">Tag only (preview)</option>
+            </select>
+          </div>
+          <label class="settings__field">
+            <span>Filtering threshold (%)</span>
+            <input type="number" name="threshold" min="50" max="99" step="1" required>
+          </label>
+        </div>
+        <p class="settings__hint">The model returns a yes/no probability for each filter. Higher thresholds hide fewer posts; probabilities do not guarantee a correct judgment.</p>
+      </section>
+
+      <div class="settings__actions">
+        <button class="settings__save" type="submit">Save settings</button>
+      </div>
+    </form>
+
+    <section class="settings__panel settings__diagnostics" aria-labelledby="usage-heading">
+      <h2 id="usage-heading">Usage &amp; diagnostics</h2>
+      <p class="settings__usage"></p>
+      <p class="settings__last-error" role="status"></p>
+      <button class="settings__clear-cache settings__button--secondary" type="button">Clear classification cache</button>
+    </section>
+    <footer class="settings__privacy">Titles, subreddit names and up to 500 characters of visible post text go directly to Venice. No comments, images, browsing history or account details are sent. The latest 100 flagged titles and previews are also saved locally for review. Your key and review history stay in this browser profile, unencrypted; never install this in an untrusted profile.</footer>
+  </main>
+</body>
+</html>

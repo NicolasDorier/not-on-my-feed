@@ -1,0 +1,134 @@
+@import url("vendor/btcpay-tokens.css");
+
+/* Match Quiet Hours without making any external font requests. */
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("vendor/fonts/open-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("vendor/fonts/open-sans-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Open Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("vendor/fonts/open-sans-latin-700-normal.woff2") format("woff2");
+}
+
+* { box-sizing: border-box; }
+html { font-size: 16px; -webkit-font-smoothing: antialiased; }
+body {
+  margin: 0;
+  background: var(--btcpay-body-bg);
+  color: var(--btcpay-body-text);
+  font: var(--btcpay-font-size-m)/1.6 var(--btcpay-font-family-base);
+}
+.settings { max-width: 960px; margin: var(--btcpay-space-l) auto; padding: 0 var(--btcpay-space-l); }
+.settings__header { margin-bottom: var(--btcpay-space-l); }
+.settings h1, .settings h2 { font-weight: var(--btcpay-font-weight-bold); line-height: 1.3; }
+.settings h1 { font-size: var(--btcpay-font-size-xl); margin: var(--btcpay-space-s) 0; }
+.settings h2 { font-size: var(--btcpay-font-size-l); margin: 0 0 var(--btcpay-space-m); }
+.settings p { margin: var(--btcpay-space-s) 0; }
+.settings__header p, .settings__hint, .settings__privacy { color: var(--qh-text-muted); }
+.settings__hint, .settings__privacy { font-size: var(--btcpay-font-size-s); }
+.settings__badge {
+  display: inline-flex;
+  padding: .5em .75em;
+  border-radius: var(--btcpay-border-radius);
+  font-size: var(--btcpay-font-size-s);
+  font-weight: var(--btcpay-font-weight-semibold);
+  line-height: 1;
+  background: var(--btcpay-body-border-light);
+}
+.settings__stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--btcpay-space-m); }
+.settings__stat { display: flex; flex-direction: column; gap: var(--btcpay-space-s); }
+.settings__stat span { color: var(--qh-text-muted); }
+.settings__stat strong { font-size: var(--btcpay-font-size-xxl); line-height: 1.3; }
+.settings__table-wrapper { overflow-x: auto; }
+.settings__stats-table { width: 100%; border-collapse: collapse; margin: var(--btcpay-space-m) 0; }
+.settings__stats-table caption { text-align: left; padding-bottom: var(--btcpay-space-s); }
+.settings__stats-table th, .settings__stats-table td { padding: var(--btcpay-space-s); text-align: right; border-bottom: 1px solid var(--btcpay-body-border-medium); font-variant-numeric: tabular-nums; }
+.settings__stats-table th:first-child { text-align: left; padding-left: 0; }
+.settings__stats-table tbody th { font-weight: var(--btcpay-font-weight-normal); }
+.settings__section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--btcpay-space-m); margin-bottom: var(--btcpay-space-m); }
+.settings__section-heading h2 { margin: 0; }
+.settings__review-item { padding: var(--btcpay-space-m) 0; border-top: 1px solid var(--btcpay-body-border-medium); overflow-wrap: anywhere; }
+.settings__review-item:first-child { margin-top: var(--btcpay-space-m); }
+.settings__review-title { margin: 0 0 var(--btcpay-space-s); font-size: 16px; font-weight: var(--btcpay-font-weight-semibold); }
+.settings__review-body { white-space: pre-wrap; }
+.settings__review-meta, .settings__review-scores, .settings__history-empty { color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); }
+.settings__panel {
+  margin: var(--btcpay-space-l) 0;
+  padding: var(--btcpay-space-l);
+  border: 1px solid var(--btcpay-body-border-medium);
+  border-radius: var(--btcpay-border-radius-l);
+  background: var(--btcpay-bg-tile);
+}
+.settings__field { display: flex; flex-direction: column; gap: var(--btcpay-space-s); margin: var(--btcpay-space-m) 0; font-weight: var(--btcpay-font-weight-semibold); color: var(--btcpay-form-text-label); min-width: 0; }
+.settings__check { display: flex; align-items: center; gap: .75em; margin: var(--btcpay-space-m) 0; cursor: pointer; }
+.settings__row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--btcpay-space-m); }
+.settings__grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--btcpay-space-m); }
+.settings__rules { padding: 0; margin: var(--btcpay-space-l) 0 var(--btcpay-space-m); border: 0; min-width: 0; }
+.settings__rules legend { font-weight: var(--btcpay-font-weight-semibold); color: var(--btcpay-form-text-label); }
+.settings input, .settings select, .settings button {
+  font: inherit;
+  border-radius: var(--btcpay-border-radius);
+  border: 1px solid var(--btcpay-form-border);
+  transition: border-color var(--btcpay-transition-duration-fast), background-color var(--btcpay-transition-duration-fast), box-shadow var(--btcpay-transition-duration-fast);
+}
+.settings input:not([type="checkbox"]), .settings select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: .5rem 1rem;
+  background: var(--btcpay-form-bg);
+  color: var(--btcpay-form-text);
+  font-weight: var(--btcpay-font-weight-normal);
+}
+.settings input::placeholder { color: var(--qh-text-muted); opacity: 1; }
+.settings input:not(:disabled):hover, .settings select:not(:disabled):hover { border-color: var(--btcpay-primary); }
+.settings input:focus, .settings select:focus { border-color: var(--btcpay-primary); outline: 0; box-shadow: 0 0 0 1px var(--btcpay-primary) inset; }
+.settings input[type="checkbox"] { accent-color: var(--btcpay-primary); width: 1.25em; height: 1.25em; margin: 0; flex-shrink: 0; cursor: inherit; }
+.settings input[type="checkbox"]:focus-visible { outline: 2px solid var(--btcpay-primary); outline-offset: 2px; box-shadow: none; }
+.settings button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: .5rem 1.5rem;
+  background: var(--btcpay-primary);
+  border-color: var(--btcpay-primary);
+  color: var(--btcpay-primary-text);
+  font-weight: var(--btcpay-font-weight-semibold);
+  line-height: 1.6;
+}
+.settings button:not(:disabled):hover { background: var(--btcpay-primary-accent); border-color: var(--btcpay-primary-accent); }
+.settings button.settings__button--secondary { background: var(--btcpay-secondary); border-color: var(--btcpay-secondary-border); color: var(--btcpay-secondary-text); }
+.settings button.settings__button--secondary:not(:disabled):hover { border-color: var(--btcpay-primary); }
+.settings button.settings__button--danger { background: transparent; border-color: var(--btcpay-body-border-medium); color: var(--btcpay-danger); }
+.settings button.settings__button--danger:not(:disabled):hover { background: var(--btcpay-danger-dim-bg); border-color: var(--btcpay-danger); color: var(--btcpay-danger-accent); }
+.settings button:focus-visible { outline: 0; box-shadow: 0 0 0 2px var(--btcpay-primary-shadow); }
+.settings button:disabled { opacity: .65; cursor: not-allowed; }
+.settings a { color: var(--btcpay-primary-accent); }
+.settings__actions { padding: var(--btcpay-space-l) 0; border-top: 1px solid var(--btcpay-body-border-medium); }
+.settings__status { position: sticky; top: var(--btcpay-space-m); z-index: 1; border-radius: var(--btcpay-border-radius); overflow-wrap: anywhere; }
+.settings__status:not(:empty) { padding: .75rem 1rem; background: var(--btcpay-success-dim-bg); color: var(--btcpay-success-dim-text); border: 1px solid transparent; }
+.settings__status.settings__status--error:not(:empty) { background: var(--btcpay-danger-dim-bg); color: var(--btcpay-danger-dim-text); }
+.settings__last-error { color: var(--btcpay-danger); overflow-wrap: anywhere; }
+.settings__privacy { padding-bottom: var(--btcpay-space-l); }
+@media (max-width: 560px) {
+  .settings { padding: 0 var(--btcpay-space-m); }
+  .settings__panel { padding: var(--btcpay-space-m); }
+  .settings__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
