@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="extension/icons/logo.svg" width="128" height="128" alt="Not on my Feed logo">
+</p>
+
 # Not on my Feed
 
 A Chrome / Brave extension that filters Reddit and Twitter/X using your own written policies.
