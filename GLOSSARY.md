@@ -14,6 +14,16 @@ _Avoid_: Platform, site when referring to this concept; Twitter when naming X.
 A piece of content from a source that can be evaluated against a policy.
 _Avoid_: Tweet as a general term across sources.
 
+**Captured post data**:
+The text and context from a post available to the decision model. It is not
+necessarily the complete post.
+_Avoid_: Full post, post content when completeness is implied.
+
+**Opened post**:
+A post being viewed directly rather than encountered among other posts.
+It is exempt from filtering.
+_Avoid_: Whitelisted post, always-kept post.
+
 **Decision model**:
 A model that evaluates a post against a policy and returns a decision. Jev is
 an example, not the name for all decision models.
@@ -33,6 +43,10 @@ The flag probability a decision must strictly exceed for a post to be flagged.
 A higher threshold requires stronger support for flagging; equality means kept.
 _Avoid_: Certainty, accuracy.
 
+**Outcome**:
+Flagged or Kept, determined by comparing a decision with the threshold.
+_Avoid_: Decision, model output when referring to the outcome.
+
 **Flagged**:
 The outcome meaning a post should be hidden because its decision exceeds the
 threshold. It does not mean the original post is deleted.
@@ -42,3 +56,12 @@ _Avoid_: Deleted, blocked.
 The outcome meaning a post should remain visible because its decision does not
 exceed the threshold. A post left visible without a decision is not a kept outcome.
 _Avoid_: Approved, safe, unclassified.
+
+**Review history**:
+Recent recorded decisions and outcomes, together with the policies used.
+It includes both flagged and kept posts.
+_Avoid_: Flag history, removal log.
+
+**Decision cache**:
+Saved decisions that can be reused without another decision-model request.
+_Avoid_: Classification cache, post cache.
