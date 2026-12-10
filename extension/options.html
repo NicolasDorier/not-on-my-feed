@@ -115,8 +115,10 @@
             <a href="https://venice.ai/settings/api" target="_blank" rel="noreferrer">Get a key</a>
             <button class="settings__remove-key settings__button--danger" type="button">Forget key</button>
           </div>
-          <div class="settings__field"><label for="model">Model</label><select id="model" name="model" required><option value="">Refresh models to choose</option></select></div>
-          <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
+          <div class="settings__models" hidden>
+            <div class="settings__field"><label for="model">Model</label><select id="model" name="model"><option value="">Refresh models to choose</option></select></div>
+            <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
+          </div>
         </section>
         <details class="settings__panel settings__diagnostics">
           <summary>Advanced &amp; diagnostics</summary>
@@ -133,10 +135,6 @@
         </div>
       </div>
     </form>
-    <details class="settings__privacy">
-      <summary>Privacy &amp; local storage</summary>
-      <p>Your policy and visible post text go directly to Venice, including Reddit subreddit names and vote scores, or Twitter author handles and quoted text. Images, videos, cookies and account credentials are not sent. The latest 100 decisions and their policies are saved locally. Your key and history are unencrypted in this browser profile.</p>
-    </details>
   </main>
 </body>
 </html>

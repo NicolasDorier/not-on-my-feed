@@ -54,6 +54,13 @@ try {
   await options.getByRole("link", { name: "Add an API key in Settings", exact: true }).click();
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await options.getByLabel("Venice API key", { exact: true }).evaluate(element => element === document.activeElement), true);
+  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false);
+  assert.equal(await options.getByRole("button", { name: "Refresh models" }).isVisible(), false);
+  await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
+  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), true);
+  await options.getByLabel("Venice API key", { exact: true }).fill("   ");
+  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false);
+  await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "tab changes do not dismiss the missing-key warning");
   await options.getByRole("tab", { name: "Review", exact: true }).focus();
@@ -99,6 +106,7 @@ try {
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "discard restores the saved policy");
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   const enabledToggle = options.getByLabel("Enable filtering", { exact: true });
+  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), true, "a saved key keeps the model selector visible with an empty key field");
   await enabledToggle.focus();
   await options.keyboard.press("Space");
   assert.equal(await enabledToggle.isChecked(), false, "toggle supports the keyboard");
@@ -383,6 +391,8 @@ try {
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByRole("button", { name: "Forget key", exact: true }).click();
   await options.locator(".settings__setup-warning").waitFor();
+  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false, "forgetting the key hides model selection");
+  assert.equal(await options.getByRole("button", { name: "Refresh models" }).isVisible(), false);
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "removing the key restores the warning");
 

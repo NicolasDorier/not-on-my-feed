@@ -8,6 +8,7 @@ let recentHistory = [];
 let historyLoaded = false;
 const expandedHistory = new Set();
 let savedForm = "";
+let hasSavedApiKey = false;
 
 const formSnapshot = () => JSON.stringify([...new FormData(form)]);
 function updateDirty() {
@@ -44,6 +45,13 @@ document.querySelector(".settings__configure-key").addEventListener("click", eve
 });
 form.addEventListener("input", updateDirty);
 form.addEventListener("change", updateDirty);
+field("apiKey").addEventListener("input", updateModelVisibility);
+
+function updateModelVisibility() {
+  const available = hasSavedApiKey || Boolean(field("apiKey").value.trim());
+  document.querySelector(".settings__models").hidden = !available;
+  field("model").required = available;
+}
 
 async function send(message) {
   const result = await chrome.runtime.sendMessage(message);
@@ -200,6 +208,8 @@ async function load() {
 }
 
 function showSetupWarning(result) {
+  hasSavedApiKey = result.hasApiKey;
+  updateModelVisibility();
   document.querySelector(".settings__setup-warning").hidden = result.hasApiKey;
 }
 
