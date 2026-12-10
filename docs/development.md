@@ -12,6 +12,9 @@ npm run build
 The build is written to `dist/chromium/`. For local development, load
 `extension/` directly as an unpacked extension.
 
+GitHub Actions runs tests and a build on pushes to `main` and pull requests.
+Successful runs provide the unpacked extension as a downloadable artifact.
+
 The browser smoke test needs Chromium at `/usr/bin/chromium`, or a
 `CHROMIUM_PATH` environment variable pointing to it. Tests use mocked Venice
 responses and synthetic site markup; no API key or paid inference is needed.

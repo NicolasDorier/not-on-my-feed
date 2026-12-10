@@ -18,6 +18,12 @@ It uses [Venice AI](https://venice.ai/) decision models, including Jev, with
 - Review kept and hidden posts, and open any original post.
 - Posts you deliberately open stay visible. API failures leave posts visible.
 
+## Screenshots
+
+| Review decisions | Write your rules | Connect Venice |
+| --- | --- | --- |
+| [![Review with daily statistics and recent decisions](docs/screenshots/review.png)](docs/screenshots/review.png) | [![Reddit policy editor and filtering threshold](docs/screenshots/reddit-policy.png)](docs/screenshots/reddit-policy.png) | [![Settings with Venice connection and model selection](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+
 ## Get started
 
 1. [Download and unzip the repository](https://github.com/NicolasDorier/not-on-my-feed/archive/refs/heads/main.zip), or clone it.
