@@ -46,6 +46,10 @@ videos or linked articles, and media-only tweets are skipped.
 - [Privacy and costs](docs/privacy-and-costs.md): what leaves your browser and what incurs charges.
 - [Development](docs/development.md): tests and builds.
 
+## Support
+
+If you find this useful, consider [supporting my work with Bitcoin](https://donate.nicolas-dorier.com/).
+
 Inspired by [Lovely Bubbly](https://github.com/deepbreathin/lovely-bubbly),
 independently implemented using Venice’s [Decisions API](https://docs.venice.ai/guides/features/decisions).
 Licensed under [MIT](LICENSE).
