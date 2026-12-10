@@ -78,7 +78,17 @@ Flag it if any of these apply:
 - It discusses US politics.
 - It advertises a commercial product.`;
 
-export const DEFAULT_POLICY = `${PREVIOUS_SHARED_POLICY}
+const PREVIOUS_MEDIA_POLICY = `${PREVIOUS_SHARED_POLICY}
+- It comes from a mainstream media source.`;
+
+export const DEFAULT_POLICY = `Should state.post be flagged?
+
+Flag it if any of these apply:
+- It promotes AI doom or catastrophic predictions about AI.
+- It promotes Bitcoin doom or catastrophic predictions about Bitcoin.
+- It makes clearly exaggerated claims.
+- It discusses US politics.
+- It advertises a commercial product.
 - It comes from a mainstream media source.`;
 
 export const DEFAULT_TWITTER_POLICY = DEFAULT_POLICY;
@@ -86,11 +96,11 @@ export const DEFAULT_TWITTER_POLICY = DEFAULT_POLICY;
 const cleanPolicy = value => String(value ?? "").trim().slice(0, 10000);
 export const normalizePolicy = value => {
   const policy = cleanPolicy(value);
-  return !policy || [PREVIOUS_DEFAULT_POLICY, PREVIOUS_VOTE_POLICY, PREVIOUS_SCOPED_POLICY, PREVIOUS_ORDERED_POLICY, PREVIOUS_UNSCOPED_POLICY, PREVIOUS_SHARED_POLICY].includes(policy) ? DEFAULT_POLICY : policy;
+  return !policy || [PREVIOUS_DEFAULT_POLICY, PREVIOUS_VOTE_POLICY, PREVIOUS_SCOPED_POLICY, PREVIOUS_ORDERED_POLICY, PREVIOUS_UNSCOPED_POLICY, PREVIOUS_SHARED_POLICY, PREVIOUS_MEDIA_POLICY].includes(policy) ? DEFAULT_POLICY : policy;
 };
 export const normalizeTwitterPolicy = value => {
   const policy = cleanPolicy(value);
-  return !policy || [PREVIOUS_TWITTER_POLICY, PREVIOUS_SHARED_POLICY].includes(policy) ? DEFAULT_TWITTER_POLICY : policy;
+  return !policy || [PREVIOUS_TWITTER_POLICY, PREVIOUS_SHARED_POLICY, PREVIOUS_MEDIA_POLICY].includes(policy) ? DEFAULT_TWITTER_POLICY : policy;
 };
 export const DEFAULTS = {
   enabled: true,

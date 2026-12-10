@@ -39,9 +39,9 @@ with locally bundled styling; changes still require **Save settings**.
 ## What gets filtered
 
 Edit each site's policy in its tab. Both use the same default: flag AI/Bitcoin
-doom, clearly exaggerated claims, image-only posts, US politics and commercial
-advertisements, and posts from mainstream media sources. Image-only detection is not implemented yet: media-only tweets
-are skipped, and Reddit images are not inspected.
+doom, clearly exaggerated claims, US politics, commercial advertisements, and
+posts from mainstream media sources. Media-only tweets are skipped, and Reddit
+images are not inspected.
 The default has no vote-score rule or subreddit restriction.
 Unknown or hidden vote scores are sent as `null`, not zero.
 Above the policy editor, **State sent to Jev** shows an example JSON state.

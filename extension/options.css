@@ -33,6 +33,8 @@ body {
   font: var(--btcpay-font-size-m)/1.6 var(--btcpay-font-family-base);
 }
 .settings { max-width: 960px; margin: var(--btcpay-space-l) auto; padding: 0 var(--btcpay-space-l); }
+.settings__header h1 { display: flex; align-items: center; gap: var(--btcpay-space-m); }
+.settings__logo { flex: none; }
 .settings__header { margin-bottom: var(--btcpay-space-m); }
 .settings h1, .settings h2 { font-weight: var(--btcpay-font-weight-bold); line-height: 1.3; }
 .settings h1 { font-size: var(--btcpay-font-size-xl); margin: var(--btcpay-space-s) 0; }
