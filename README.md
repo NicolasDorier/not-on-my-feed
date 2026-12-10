@@ -1,4 +1,4 @@
-# Venice Bubble
+# Not on my Feed
 
 A Chrome / Brave extension that filters Reddit and Twitter/X using your own written policies.
 Both sites default to flagging AI/Bitcoin doom, exaggerated claims, US politics
@@ -13,7 +13,7 @@ Bring your own Venice inference key. No backend or runtime dependencies.
 
 1. Open `chrome://extensions` or `brave://extensions` and enable **Developer mode**.
 2. Choose **Load unpacked**, then select this repository's `extension/` directory.
-3. Click **Venice Bubble** in the browser toolbar to open its local configuration tab.
+3. Click **Not on my Feed** in the browser toolbar to open its local configuration tab.
 4. Open **Settings** and paste a dedicated [Venice inference key](https://venice.ai/settings/api).
 5. Click **Refresh models**, select a model, and **Save settings**.
 6. Open or reload Reddit or Twitter/X. Inspect decisions in **Review** to check the model's judgment.
@@ -80,13 +80,13 @@ are exempt; other text posts on the page, including replies, can be filtered.
 
 ## Flag statistics
 
-The configuration page shows today's and all-time flag counts. Counts update
-live; totals from earlier versions are preserved.
+The configuration page shows **Flagged today**, **Scanned today** and **Flag rate**
+(flagged ÷ scanned). Counts update live across Reddit and X.
 
 Each post counts once per **local day**, across tabs and reloads, including
-cached decisions. All-time flags sum daily counts, so the same post can count
-again on another day. Opening a post or clearing the classification cache
-does not subtract flags. Counters survive browser restarts.
+cached decisions. Scanned includes kept and flagged posts, not failed requests.
+Opening a post, clearing history or clearing the cache does not reset counters.
+Counters survive browser restarts; previous lifetime totals remain stored.
 
 Counters and today's post IDs (for deduplication) stay in browser-local storage;
 they are not sent to an analytics service.

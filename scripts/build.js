@@ -13,4 +13,4 @@ const files = [
 for (const file of files) await cp(new URL(file, source), new URL(file, destination), { recursive: true });
 // Remove files from the previous popup-based build, without touching other output.
 for (const file of ["popup.html", "popup.js", "popup.css"]) await rm(new URL(file, destination), { force: true });
-console.log(`Venice Bubble ${manifest.version}: load unpacked from ${fileURLToPath(destination)}`);
+console.log(`${manifest.name} ${manifest.version}: load unpacked from ${fileURLToPath(destination)}`);

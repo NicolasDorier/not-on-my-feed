@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const extension = fileURLToPath(new URL("../extension/", import.meta.url));
-const profile = await mkdtemp(join(process.env.TMPDIR || tmpdir(), "venice-bubble-"));
+const profile = await mkdtemp(join(process.env.TMPDIR || tmpdir(), "not-on-my-feed-"));
 let context;
 try {
   context = await chromium.launchPersistentContext(profile, {
@@ -47,9 +47,15 @@ try {
   options.on("pageerror", error => errors.push(error.message));
   await worker.evaluate(() => chrome.runtime.openOptionsPage());
   await options.waitForURL(`chrome-extension://${id}/options.html`);
-  await options.getByRole("heading", { name: "Venice Bubble", exact: true }).waitFor();
+  await options.getByRole("heading", { name: "Not on my Feed", exact: true }).waitFor();
   assert.equal(await options.getByRole("tab", { name: "Review", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), false);
+  await options.locator(".settings__setup-warning").waitFor();
+  await options.getByRole("link", { name: "Add an API key in Settings", exact: true }).click();
+  assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await options.getByLabel("Venice API key", { exact: true }).evaluate(element => element === document.activeElement), true);
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
+  assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "tab changes do not dismiss the missing-key warning");
   await options.getByRole("tab", { name: "Review", exact: true }).focus();
   await options.keyboard.press("ArrowRight");
   assert.equal(await options.getByRole("tab", { name: "Reddit", exact: true }).getAttribute("aria-selected"), "true");
@@ -73,10 +79,12 @@ try {
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true", "saving reveals the tab containing a missing required field");
   assert.equal(await options.getByLabel("Model", { exact: true }).evaluate(element => element.validity.valueMissing), true);
   await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
+  assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "an unsaved key does not enable filtering");
   await options.getByLabel("Model", { exact: true }).selectOption("jev-latest");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByRole("button", { name: "Save settings" }).click();
   await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
+  assert.equal(await options.locator(".settings__setup-warning").isVisible(), false, "saving a key clears the warning");
   await options.reload();
   assert.equal(await options.getByRole("tab", { name: "Reddit", exact: true }).getAttribute("aria-selected"), "true", "the Reddit tab survives reload through its URL hash");
   await options.getByText("Key saved. Leave blank to keep it.").waitFor({ state: "attached" });
@@ -176,7 +184,8 @@ try {
   await reddit.goto("https://www.reddit.com/r/accelerate/");
   await reddit.locator("article").waitFor({ state: "hidden" });
   await options.waitForFunction(() => document.querySelector(".settings__flagged-today").textContent === "1");
-  assert.equal(await options.locator(".settings__flagged-total").textContent(), "1");
+  assert.equal(await options.locator(".settings__scanned-today").textContent(), "1");
+  assert.equal(await options.locator(".settings__flag-rate").textContent(), "100%");
   const request = await worker.evaluate(() => globalThis.testCalls[0]);
   assert.deepEqual(Object.keys(request.questions), ["flagged"]);
   assert.equal(request.state.post.voteScore, 10);
@@ -190,6 +199,8 @@ try {
   await review.locator(".settings__review-summary").press("Space");
   assert.equal(await review.locator(".settings__review-body").isVisible(), true);
   assert.equal(await review.locator(".settings__review-link").getAttribute("href"), "https://www.reddit.com/comments/a/");
+  assert.equal(await review.getByRole("img", { name: "Reddit", exact: true }).count(), 1);
+  assert.equal(await review.locator(".settings__review-account").textContent(), "r/accelerate");
   assert.equal(await review.locator(".settings__review-body").textContent(), "A synthetic preview");
   assert.match(await review.locator(".settings__review-scores").textContent(), /Flag probability: 95%/);
   assert.equal(await review.locator(".settings__review-policy p").textContent(), customPolicy, "history keeps the policy used at flag time");
@@ -251,6 +262,8 @@ try {
   assert.equal(await kept.locator(".settings__review-probability").textContent(), "10%");
   assert.equal(await reddit.locator("article").last().isVisible(), true);
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "2", "kept decisions do not inflate flag counters");
+  assert.equal(await options.locator(".settings__scanned-today").textContent(), "3", "kept decisions count as scanned");
+  assert.equal(await options.locator(".settings__flag-rate").textContent(), "66.7%");
   await reddit.reload();
   await options.waitForFunction(() => document.querySelectorAll(".settings__review-item").length === 3);
   assert.equal(await worker.evaluate(() => globalThis.testCalls.length), 3, "reload uses cache and retains kept history");
@@ -279,7 +292,8 @@ try {
   await options.reload();
   await options.waitForFunction(() => document.querySelector(".settings__flagged-today").textContent === "2");
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isChecked(), false, "toggle changes persist after saving");
-  assert.equal(await options.locator(".settings__flagged-total").textContent(), "2", "flag counts survive options reload");
+  assert.equal(await options.locator(".settings__scanned-today").textContent(), "3", "scan counts survive options reload");
+  assert.equal(await options.locator(".settings__flag-rate").textContent(), "66.7%");
   assert.equal(await options.locator(".settings__review-item").count(), 3, "both outcomes survive options reload");
   assert.equal(await options.locator(".settings__history").evaluate(element => element.getAnimations({ subtree: true }).length), 0, "saved history does not animate on page load");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
@@ -289,7 +303,7 @@ try {
   await options.getByRole("button", { name: "Clear review history", exact: true }).click();
   await options.getByText("No activity yet. Reviewed posts will appear here as you browse Reddit or Twitter.", { exact: true }).waitFor();
   assert.equal(await options.locator(".settings__review-item").count(), 0);
-  assert.equal(await options.locator(".settings__flagged-total").textContent(), "2");
+  assert.equal(await options.locator(".settings__scanned-today").textContent(), "3", "clearing history preserves scan counts");
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "88", "clearing review history preserves unsaved edits");
 
   // Content scripts cannot read the API key through storage or message privileges.
@@ -336,7 +350,8 @@ try {
   await twitterReview.waitFor();
   await keptTweet.waitFor();
   assert.equal(await twitterReview.locator(".settings__review-link").getAttribute("href"), "https://x.com/i/status/2130323117708923363");
-  assert.equal(await twitterReview.locator(".settings__review-source").textContent(), "Twitter · @Example");
+  assert.equal(await twitterReview.getByRole("img", { name: "Twitter", exact: true }).count(), 1);
+  assert.equal(await twitterReview.locator(".settings__review-account").textContent(), "@Example");
   assert.equal(await twitterReview.locator(".settings__review-outcome").textContent(), "Flagged");
   assert.equal(await keptTweet.locator(".settings__review-outcome").textContent(), "Kept");
   assert.equal(await twitter.locator("article").last().isVisible(), true);
@@ -352,6 +367,8 @@ try {
   await twitter.locator("article").first().waitFor({ state: "hidden" });
   assert.equal(await worker.evaluate(() => globalThis.testCalls.length), callsBeforeReload);
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "3", "Twitter and Reddit share daily totals without recounting cached tweets");
+  assert.equal(await options.locator(".settings__scanned-today").textContent(), "5");
+  assert.equal(await options.locator(".settings__flag-rate").textContent(), "60%");
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByLabel("Enable filtering", { exact: true }).uncheck();
   await options.getByRole("button", { name: "Save settings" }).click();
@@ -362,6 +379,12 @@ try {
     await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, "venice-twitter-dark.png"), fullPage: true, animations: "disabled" });
   }
   await options.getByRole("tab", { name: "Review", exact: true }).click();
+
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  await options.getByRole("button", { name: "Forget key", exact: true }).click();
+  await options.locator(".settings__setup-warning").waitFor();
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
+  assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "removing the key restores the warning");
 
   await options.emulateMedia({ reducedMotion: "reduce" });
   await worker.evaluate(async () => {

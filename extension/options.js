@@ -37,6 +37,11 @@ tabs.forEach((tab, index) => {
   });
 });
 selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === location.hash) || tabs[0]);
+document.querySelector(".settings__configure-key").addEventListener("click", event => {
+  event.preventDefault();
+  selectTab(document.getElementById("settings-tab"));
+  field("apiKey").focus();
+});
 form.addEventListener("input", updateDirty);
 form.addEventListener("change", updateDirty);
 
@@ -62,8 +67,9 @@ function showModels() {
 
 function showStats(flagged) {
   document.querySelector(".settings__flagged-today").textContent = flagged.today.all.toLocaleString();
-  document.querySelector(".settings__flagged-total").textContent = flagged.total.all.toLocaleString();
-  document.querySelector(".settings__stats-date").textContent = `Today: ${flagged.date} · local timezone · updates automatically`;
+  document.querySelector(".settings__scanned-today").textContent = flagged.scannedToday.toLocaleString();
+  const rate = flagged.scannedToday ? flagged.today.all / flagged.scannedToday * 100 : 0;
+  document.querySelector(".settings__flag-rate").textContent = `${rate.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
 }
 
 function showHistory(entries) {
@@ -104,6 +110,12 @@ function showHistory(entries) {
     summary.className = "settings__review-summary";
     const heading = document.createElement("span");
     heading.className = "settings__review-title";
+    const icon = document.querySelector(`#${twitter ? "twitter" : "reddit"}-tab svg`).cloneNode(true);
+    icon.setAttribute("class", "settings__review-platform");
+    icon.removeAttribute("aria-hidden");
+    icon.setAttribute("role", "img");
+    icon.setAttribute("aria-label", twitter ? "Twitter" : "Reddit");
+    heading.append(icon);
     const link = document.createElement("a");
     link.className = "settings__review-link";
     // Construct links locally from worker-validated IDs, never from page URLs.
@@ -114,10 +126,14 @@ function showHistory(entries) {
     link.rel = "noopener noreferrer";
     link.textContent = entry.title;
     heading.append(link);
-    const source = document.createElement("span");
-    source.className = "settings__review-source";
-    source.textContent = twitter ? `Twitter${entry.author ? ` · @${entry.author}` : ""}` : `Reddit${entry.subreddit ? ` · r/${entry.subreddit}` : ""}`;
-    heading.append(source);
+    const account = twitter ? (entry.author ? `@${entry.author}` : "") : (entry.subreddit ? `r/${entry.subreddit}` : "");
+    if (account) {
+      const context = document.createElement("span");
+      context.className = "settings__review-account";
+      context.textContent = account;
+      context.title = account;
+      heading.append(context);
+    }
     const probability = document.createElement("span");
     probability.className = "settings__review-probability";
     probability.textContent = entry.kind === "score" ? `Score ${entry.voteScore ?? "?"}` : percent(entry.probability);
@@ -166,6 +182,7 @@ function showHistory(entries) {
 
 async function load() {
   const result = await send({ type: "settings" });
+  showSetupWarning(result);
   field("enabled").checked = result.settings.enabled;
   field("policy").value = result.settings.policy;
   field("threshold").value = Math.round(result.settings.threshold * 100);
@@ -180,6 +197,10 @@ async function load() {
   showHistory(result.recentFlags);
   savedForm = formSnapshot();
   updateDirty();
+}
+
+function showSetupWarning(result) {
+  document.querySelector(".settings__setup-warning").hidden = result.hasApiKey;
 }
 
 async function run(action) {
@@ -268,6 +289,9 @@ async function refreshStats() {
 }
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && (changes.flagStats || changes.recentFlags)) void refreshStats();
+  if (area === "local" && changes.apiKey) {
+    void send({ type: "settings" }).then(showSetupWarning).catch(() => {});
+  }
 });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void refreshStats();

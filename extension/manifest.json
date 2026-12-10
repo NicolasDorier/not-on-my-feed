@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Venice Bubble",
+  "name": "Not on my Feed",
   "version": "0.1.0",
   "description": "Filter Reddit and Twitter/X feeds with your own policy and Venice AI key.",
   "minimum_chrome_version": "120",
@@ -11,7 +11,7 @@
     "type": "module"
   },
   "action": {
-    "default_title": "Venice Bubble — configure your feed"
+    "default_title": "Not on my Feed — configure your feed"
   },
   "options_page": "options.html",
   "content_scripts": [

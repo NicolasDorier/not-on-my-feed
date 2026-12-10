@@ -3,17 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Venice Bubble</title>
+  <title>Not on my Feed</title>
   <link rel="stylesheet" href="options.css">
   <script type="module" src="options.js"></script>
 </head>
 <body>
   <main class="settings">
     <header class="settings__header">
-      <h1>Venice Bubble</h1>
+      <h1>Not on my Feed</h1>
       <p>A quieter feed. A clearer view of what gets filtered.</p>
     </header>
-    <nav class="settings__tabs" role="tablist" aria-label="Venice Bubble">
+    <nav class="settings__tabs" role="tablist" aria-label="Not on my Feed">
       <button class="settings__tab" id="review-tab" type="button" role="tab" aria-controls="review-panel" aria-selected="true">
         <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
         Review
@@ -31,19 +31,19 @@
         Settings
       </button>
     </nav>
+    <p class="settings__setup-warning" role="status" hidden>
+      Filtering is inactive: no Venice API key is configured.
+      <a class="settings__configure-key" href="#settings">Add an API key in Settings</a>.
+    </p>
     <p class="settings__status" role="status" aria-live="polite"></p>
 
     <div id="review-panel" role="tabpanel" aria-labelledby="review-tab">
       <section class="settings__panel settings__overview" aria-label="Flag statistics">
         <div class="settings__stats" aria-live="polite">
           <div class="settings__stat"><span>Flagged today</span><strong class="settings__flagged-today">0</strong></div>
-          <div class="settings__stat"><span>All-time flags</span><strong class="settings__flagged-total">0</strong></div>
+          <div class="settings__stat"><span>Scanned today</span><strong class="settings__scanned-today">0</strong></div>
+          <div class="settings__stat"><span>Flag rate</span><strong class="settings__flag-rate">0%</strong></div>
         </div>
-        <details class="settings__learn-more">
-          <summary>Counting details</summary>
-          <p class="settings__hint">Each post counts once per local day across tabs and reloads. All-time flags sum these daily counts. Opening a post from history does not subtract it.</p>
-          <p class="settings__stats-date settings__hint"></p>
-        </details>
       </section>
 
       <section class="settings__panel" aria-labelledby="history-heading">
@@ -117,7 +117,6 @@
           </div>
           <div class="settings__field"><label for="model">Model</label><select id="model" name="model" required><option value="">Refresh models to choose</option></select></div>
           <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
-          <details class="settings__learn-more"><summary>About models &amp; pricing</summary><p class="settings__hint">Only Venice decision models such as Jev are listed. The Decisions API is beta. Prices are USD per million input/output tokens; privacy labels come from Venice. Refresh uses the entered or saved key to check availability. There is no extension-side spending cap.</p></details>
         </section>
         <details class="settings__panel settings__diagnostics">
           <summary>Advanced &amp; diagnostics</summary>

@@ -320,6 +320,53 @@ test("review history retains only the latest 100 entries without discarding life
   assert.equal(result.recentFlags[0].policy, DEFAULT_POLICY);
   assert.equal(result.recentFlags[0].model, "test");
   assert.equal(result.flagged.total.all, 102);
+  assert.equal(result.flagged.scannedToday, 102, "scan counts are not limited by retained history");
+});
+
+test("scanned today includes kept and flagged posts once across sites, repeats and local midnight", async () => {
+  let now = new Date(2026, 11, 9, 23, 59).getTime();
+  const f = fixture({}, {}, () => now);
+  const kept = { type: "decision", id: "t3_a", title: "Kept", probability: 0.1 };
+  const flag = { ...kept, platform: "twitter", id: "tw_123", title: "Flagged", probability: 0.9 };
+  await Promise.all([kept, kept, flag, flag].map(message => f.handle(message)));
+  let stats = (await f.handle({ type: "stats" }, true)).flagged;
+  assert.equal(stats.scannedToday, 2);
+  assert.equal(stats.today.all, 1);
+  await f.handle({ ...kept, probability: 0.9 });
+  stats = (await f.handle({ type: "stats" }, true)).flagged;
+  assert.equal(stats.scannedToday, 2, "a changed decision does not scan a new post");
+  assert.equal(stats.today.all, 2);
+  await f.handle({ type: "clear-history" }, true);
+  await f.handle(kept);
+  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 2);
+  now = new Date(2026, 11, 10, 0, 1).getTime();
+  stats = (await f.handle({ type: "stats" }, true)).flagged;
+  assert.equal(stats.scannedToday, 0);
+  assert.equal(stats.today.all, 0);
+  await f.handle(kept);
+  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 1);
+  assert.equal((await f.handle({ type: "stats" }, true)).flagged.today.all, 0);
+});
+
+test("scan counters seed existing daily flags and retained kept activity without counting failures", async () => {
+  const f = fixture({
+    flagStats: { date: "2026-12-09", today: { all: 1 }, total: { all: 8 }, seen: { t3_a: true } },
+    recentFlags: [
+      { id: "t3_a", date: "2026-12-09" },
+      { id: "t3_b", date: "2026-12-09", flagged: false },
+      { id: "t3_c", date: "2026-12-08", flagged: false }
+    ]
+  }, { classifyPost: async () => { throw new Error("Failed"); } });
+  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 2);
+  await f.classify("Failed inference");
+  await f.handle({ type: "decision", id: "t3_invalid", title: "Invalid", probability: null });
+  await f.handle({ type: "clear-history" }, true);
+  const restarted = createController(f.storage, {}, () => new Date(2026, 11, 9, 12).getTime());
+  const result = await f.handle({ type: "stats" }, true);
+  assert.equal(result.flagged.scannedToday, 2, "clearing history preserves seeded counters");
+  assert.equal(result.flagged.total.all, 8);
+  assert.equal((await restarted({ type: "stats" }, true)).flagged.scannedToday, 2);
+  assert.equal((await restarted({ type: "settings" }, true)).flagged.total.all, 8);
 });
 
 test("clearing review history preserves counters, deduplication and classification cache", async () => {

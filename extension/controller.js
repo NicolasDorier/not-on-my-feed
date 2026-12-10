@@ -25,14 +25,23 @@ export function createController(storage, api = { classifyPost, listModels }, no
     const stats = saved.flagStats?.date === day ? saved.flagStats : {
       date: day, today: emptyCounts(), total: saved.flagStats?.total || emptyCounts(), seen: {}
     };
-    const flagged = { date: day, today: stats.today, total: stats.total };
     const recentFlags = Array.isArray(saved.recentFlags) ? saved.recentFlags : [];
+    // Seed upgrades from known daily flags and retained activity, not API usage
+    // (which includes failures and repeated classifications of the same post).
+    stats.scannedSeen ||= Object.fromEntries([
+      ...Object.keys(stats.seen),
+      ...recentFlags.filter(entry => entry.date === day).map(entry => entry.id)
+    ].map(id => [id, true]));
+    const flagged = {
+      date: day, today: stats.today, total: stats.total,
+      scannedToday: Math.max(stats.today.all, Object.keys(stats.scannedSeen).length)
+    };
     if (message.type === "settings") {
       return { settings, hasApiKey: Boolean(saved.apiKey), ...(trusted ? { flagged, recentFlags, usage, lastError: saved.lastError || "", cacheSize: Object.keys(saved.cache || {}).length } : {}) };
     }
     if (message.type === "stats" && trusted) return { flagged, recentFlags };
     if (message.type === "clear-history" && trusted) {
-      await storage.set({ recentFlags: [] });
+      await storage.set({ recentFlags: [], flagStats: stats });
       return {};
     }
     if (message.type === "flagged" || message.type === "decision") {
@@ -44,6 +53,10 @@ export function createController(storage, api = { classifyPost, listModels }, no
       if (message.type === "decision" && !validProbability) return { skipped: true };
       const isFlagged = message.type === "flagged" || message.probability > filtering.threshold;
       const update = {};
+      if (!Object.hasOwn(stats.scannedSeen, id)) {
+        stats.scannedSeen[id] = true;
+        update.flagStats = stats;
+      }
       if (isFlagged && !Object.hasOwn(stats.seen, id)) {
         stats.seen[id] = true;
         for (const counts of [stats.today, stats.total]) {
