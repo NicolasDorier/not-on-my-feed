@@ -52,6 +52,15 @@ videos or linked articles, and media-only tweets are skipped.
 - [Privacy and costs](docs/privacy-and-costs.md): what leaves your browser and what incurs charges.
 - [Development](docs/development.md): tests and builds.
 
+## A note from Nicolas
+
+I built this mainly for myself, and I encourage you to copy it and adapt it to
+your own needs. Issues and pull requests are welcome as useful feedback, but I
+may not be very responsive or get around to reviewing them.
+
+If you distribute a modified version publicly, please give it a different name
+to avoid confusion. Additional credits are appreciated, not required.
+
 ## Support
 
 If you find this useful, consider [supporting my work with Bitcoin](https://donate.nicolas-dorier.com/).
