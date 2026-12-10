@@ -1,6 +1,6 @@
 # Development
 
-Use Node.js 20+. The extension itself has no runtime npm dependencies.
+Use Node.js 20+ and the `zip` command. The extension itself has no runtime npm dependencies.
 
 ```sh
 npm ci
@@ -9,8 +9,9 @@ npm run test:browser
 npm run build
 ```
 
-The build is written to `dist/chromium/`. For local development, load
-`extension/` directly as an unpacked extension.
+The build produces `dist/chromium/` for unpacked installation and
+`dist/not-on-my-feed-<version>.zip`, ready to upload to the Chrome Web Store.
+For local development, load `extension/` directly as an unpacked extension.
 
 GitHub Actions runs tests and a build on pushes to `main` and pull requests.
 Successful runs provide the unpacked extension as a downloadable artifact.
