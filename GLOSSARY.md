@@ -1,0 +1,44 @@
+# Not on my Feed
+
+Readers control which posts they see through a policy evaluated by a decision
+model. A threshold determines whether the model's decision means a post should
+be flagged or kept.
+
+## Language
+
+**Source**:
+A service whose posts can be filtered. Reddit and X are the current sources.
+_Avoid_: Platform, site when referring to this concept.
+
+**Post**:
+A piece of content from a source that can be evaluated against a policy.
+_Avoid_: Tweet as a general term across sources.
+
+**Decision model**:
+A model that evaluates a post against a policy and returns a decision. Jev is
+an example, not the name for all decision models.
+_Avoid_: Jev when referring to decision models in general.
+
+**Policy**:
+The user's instructions about what should be flagged and what should be kept.
+_Avoid_: Prompt, ruleset, preferences when naming the policy.
+
+**Decision**:
+The output of a decision model: a probability that a post should be flagged
+under the policy. It is not itself a flagged or kept outcome.
+_Avoid_: Verdict, classification when referring to this output.
+
+**Threshold**:
+The flag probability a decision must strictly exceed for a post to be flagged.
+A higher threshold requires stronger support for flagging; equality means kept.
+_Avoid_: Certainty, accuracy.
+
+**Flagged**:
+The outcome meaning a post should be hidden because its decision exceeds the
+threshold. It does not mean the original post is deleted.
+_Avoid_: Deleted, blocked.
+
+**Kept**:
+The outcome meaning a post should remain visible because its decision does not
+exceed the threshold. A post left visible without a decision is not a kept outcome.
+_Avoid_: Approved, safe, unclassified.
