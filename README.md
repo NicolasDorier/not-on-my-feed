@@ -58,7 +58,7 @@ I built this mainly for myself, and I encourage you to copy it and adapt it to
 your own needs. Issues and pull requests are welcome as useful feedback, but I
 may not be very responsive or get around to reviewing them.
 
-If you distribute a modified version publicly, please give it a different name
+If you distribute a modified version publicly, please give it a different name and logo
 to avoid confusion. Additional credits are appreciated, not required.
 
 ## Support
