@@ -11,7 +11,7 @@ function fixture(overrides = {}, apiOverride = {}, clock = () => new Date(2026, 
   };
   let calls = 0;
   const api = {
-    classifyPost: async () => {
+    requestDecision: async () => {
       calls += 1;
       assert.ok(state.usage.requests > 0, "record request attempts before calling API");
       return { probability: 0.9, tokens: 55 };
@@ -20,15 +20,39 @@ function fixture(overrides = {}, apiOverride = {}, clock = () => new Date(2026, 
     ...apiOverride
   };
   const handle = createController(storage, api, clock);
+  // Exercise compatibility with messages sent by content scripts from older versions.
   const classify = (title, voteScore = null) => handle({ type: "classify", post: { title, subreddit: "accelerate", voteScore } });
   return { handle, state, storage, classify, calls: () => calls };
 }
+
+test("current decision messages share cached probabilities and history with older tabs", async () => {
+  const f = fixture({ settings: { model: "test", xPolicy: "Flag advertisements.", xThreshold: 0.8 } });
+  const olderTab = await f.handle({ type: "settings", platform: "twitter" });
+  assert.equal(olderTab.settings.twitterPolicy, "Flag advertisements.");
+  assert.equal(olderTab.settings.twitterThreshold, 0.8);
+  const post = { text: "A post", author: "example" };
+  await f.handle({ type: "classify", platform: "twitter", post });
+  const decision = await f.handle({ type: "request-decision", source: "x", platform: "reddit", post });
+  assert.equal(decision.probability, 0.9);
+  assert.equal(f.calls(), 1, "current source takes precedence and reuses the older tab's cached decision");
+  await f.handle({
+    type: "record-decision", source: "x", id: "tw_123",
+    title: "A post", post, probability: decision.probability
+  });
+  await f.handle({
+    type: "decision", platform: "twitter", id: "tw_123",
+    title: "A post", post, probability: decision.probability
+  });
+  assert.equal(f.state.recentFlags.length, 1, "old and current reports refer to the same Review entry");
+  assert.equal(f.state.flagStats.today.all, 1);
+  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 1);
+});
 
 test("inference runs concurrently without deduplicating misses or blocking settings and preserves every cache/usage update", { timeout: 3000 }, async () => {
   const pending = [];
   let started;
   const allStarted = new Promise(resolve => { started = resolve; });
-  const f = fixture({}, { classifyPost: () => new Promise(resolve => {
+  const f = fixture({}, { requestDecision: () => new Promise(resolve => {
     pending.push(resolve);
     if (pending.length === 4) started();
   }) });
@@ -45,7 +69,7 @@ test("inference runs concurrently without deduplicating misses or blocking setti
   assert.equal(responses[0].probability, 0.9);
   assert.equal(responses[1].probability, responses[0].probability);
   assert.equal(responses[3].probability, 0.9);
-  const restarted = createController(f.storage, { classifyPost: () => assert.fail("cache survives restart") }, () => new Date(2026, 11, 9, 15).getTime());
+  const restarted = createController(f.storage, { requestDecision: () => assert.fail("cache survives restart") }, () => new Date(2026, 11, 9, 15).getTime());
   assert.equal((await restarted({ type: "classify", post: { title: "A", subreddit: "accelerate" } })).probability, 0.9);
 });
 
@@ -54,7 +78,7 @@ test("concurrent successes and shorter failures cannot erase or shorten a shared
   let started;
   const allStarted = new Promise(resolve => { started = resolve; });
   const now = new Date(2026, 11, 9, 12).getTime();
-  const f = fixture({}, { classifyPost: () => new Promise((resolve, reject) => {
+  const f = fixture({}, { requestDecision: () => new Promise((resolve, reject) => {
     pending.push({ resolve, reject });
     if (pending.length === 3) started();
   }) }, () => now);
@@ -78,7 +102,7 @@ test("a request completing after midnight cannot overwrite the next day's usage"
   let finish;
   let started;
   const firstStarted = new Promise(resolve => { started = resolve; });
-  const f = fixture({}, { classifyPost: post => post.title === "A"
+  const f = fixture({}, { requestDecision: post => post.title === "A"
     ? new Promise(resolve => { finish = resolve; started(); })
     : Promise.resolve({ probability: 0.9, tokens: 55 }) }, () => now);
   const first = f.classify("A");
@@ -117,7 +141,7 @@ test("failed inference remains uncached and pauses all tabs without repeating ch
   let calls = 0;
   let now = new Date(2026, 11, 9, 12).getTime();
   const f = fixture({}, {
-    classifyPost: async () => {
+    requestDecision: async () => {
       calls += 1;
       const error = new Error("Rate limited");
       error.retryMs = 120000;
@@ -294,7 +318,7 @@ test("review includes kept decisions, deduplicates reloads and updates changed o
 test("subreddit scope is delegated to the model, not a legacy allowlist", async () => {
   const posts = [];
   const f = fixture({ settings: { model: "test", subreddits: ["accelerate"], mode: "stub" } }, {
-    classifyPost: async post => {
+    requestDecision: async post => {
       posts.push(post);
       return { probability: 0.9, tokens: 1 };
     }
@@ -327,7 +351,7 @@ test("scanned today includes kept and flagged posts once across sites, repeats a
   let now = new Date(2026, 11, 9, 23, 59).getTime();
   const f = fixture({}, {}, () => now);
   const kept = { type: "decision", id: "t3_a", title: "Kept", probability: 0.1 };
-  const flag = { ...kept, platform: "twitter", id: "tw_123", title: "Flagged", probability: 0.9 };
+  const flag = { ...kept, source: "x", id: "tw_123", title: "Flagged", probability: 0.9 };
   await Promise.all([kept, kept, flag, flag].map(message => f.handle(message)));
   let stats = (await f.handle({ type: "stats" }, true)).flagged;
   assert.equal(stats.scannedToday, 2);
@@ -356,7 +380,7 @@ test("scan counters seed existing daily flags and retained kept activity without
       { id: "t3_b", date: "2026-12-09", flagged: false },
       { id: "t3_c", date: "2026-12-08", flagged: false }
     ]
-  }, { classifyPost: async () => { throw new Error("Failed"); } });
+  }, { requestDecision: async () => { throw new Error("Failed"); } });
   assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 2);
   await f.classify("Failed inference");
   await f.handle({ type: "decision", id: "t3_invalid", title: "Invalid", probability: null });
@@ -398,7 +422,7 @@ test("existing daily flags can gain review details without being counted again",
 
 test("zero probability is cached, not mistaken for a cache miss", async () => {
   let calls = 0;
-  const f = fixture({}, { classifyPost: async () => { calls += 1; return { probability: 0, tokens: 1 }; } });
+  const f = fixture({}, { requestDecision: async () => { calls += 1; return { probability: 0, tokens: 1 }; } });
   assert.equal((await f.classify("A")).probability, 0);
   assert.equal((await f.classify("A")).probability, 0);
   assert.equal(calls, 1);
@@ -432,7 +456,7 @@ test("upgrading preserves old history, totals, daily deduplication and saved thr
 
 test("changing votes reclassifies a post, while the same vote score reuses the shared cache", async () => {
   const votes = [];
-  const f = fixture({}, { classifyPost: async post => {
+  const f = fixture({}, { requestDecision: async post => {
     votes.push(post.voteScore);
     return { probability: post.voteScore === 0 ? 1 : 0.1, tokens: 1 };
   } });
@@ -443,34 +467,34 @@ test("changing votes reclassifies a post, while the same vote score reuses the s
   assert.deepEqual(votes, [0, 1, null]);
 });
 
-test("Twitter uses independent policy and threshold while sharing cache and lifetime statistics", async () => {
+test("X uses independent policy and threshold while sharing cache and lifetime statistics", async () => {
   const received = [];
-  const f = fixture({ settings: { model: "test", policy: "Reddit policy", twitterPolicy: "Twitter policy", twitterThreshold: 0.95 } }, {
-    classifyPost: async (post, settings) => {
+  const f = fixture({ settings: { model: "test", policy: "Reddit policy", xPolicy: "X policy", xThreshold: 0.95 } }, {
+    requestDecision: async (post, settings) => {
       received.push({ post, policy: settings.policy });
       return { probability: 0.9, tokens: 1 };
     }
   });
-  const twitter = { type: "classify", platform: "twitter", post: { text: "A tweet", author: "Example" } };
-  await Promise.all([f.classify("Reddit post"), f.handle(twitter), f.handle(twitter)]);
-  assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "Twitter policy", "Twitter policy"]);
+  const x = { type: "request-decision", source: "x", post: { text: "A post", author: "Example" } };
+  await Promise.all([f.classify("Reddit post"), f.handle(x), f.handle(x)]);
+  assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "X policy", "X policy"]);
   assert.equal(f.state.usage.requests, 3);
-  const report = { type: "decision", platform: "twitter", id: "tw_123", title: "A tweet", post: twitter.post, probability: 0.9 };
+  const report = { type: "record-decision", source: "x", id: "tw_123", title: "A post", post: x.post, probability: 0.9 };
   await f.handle(report);
-  assert.equal(f.state.recentFlags[0].flagged, false, "Twitter threshold overrides Reddit threshold");
-  assert.equal(f.state.recentFlags[0].policy, "Twitter policy");
-  await f.handle({ type: "save", settings: { ...f.state.settings, twitterThreshold: 0.5 } }, true);
-  await f.handle(twitter);
-  assert.equal(received.length, 3, "threshold changes reuse cached Twitter probabilities");
+  assert.equal(f.state.recentFlags[0].flagged, false, "X threshold overrides Reddit threshold");
+  assert.equal(f.state.recentFlags[0].policy, "X policy");
+  await f.handle({ type: "save", settings: { ...f.state.settings, xThreshold: 0.5 } }, true);
+  await f.handle(x);
+  assert.equal(received.length, 3, "threshold changes reuse cached X probabilities");
   await f.handle(report);
   await f.handle({ type: "flagged", id: "t3_123", title: "Reddit post" });
   assert.equal(f.state.flagStats.total.all, 2, "platform-qualified IDs cannot collide");
   assert.equal(f.state.recentFlags.length, 2);
   assert.equal((await f.handle({ ...report, id: "t3_123" })).skipped, true);
   await f.handle({ type: "save", settings: { ...f.state.settings, twitterEnabled: false } }, true);
-  assert.equal((await f.handle(twitter)).probability, 0.9, "obsolete Twitter toggle cannot disable filtering");
+  assert.equal((await f.handle(x)).probability, 0.9, "obsolete source toggle cannot disable filtering");
   assert.equal((await f.classify("Reddit post")).probability, 0.9);
   await f.handle({ type: "save", settings: { ...f.state.settings, enabled: false } }, true);
-  assert.equal((await f.handle(twitter)).skipped, true, "global toggle also disables Twitter");
+  assert.equal((await f.handle(x)).skipped, true, "global toggle also disables X");
   assert.equal((await f.handle(report)).skipped, true);
 });

@@ -27,13 +27,13 @@
     marks.delete(element);
   }
 
-  function report(post, probability, key) {
+  function recordDecision(post, probability, key) {
     const reportKey = JSON.stringify([key, probability, settings.threshold]);
     if (reported.get(post.id) !== reportKey) {
       reported.set(post.id, reportKey);
       const retry = () => { if (reported.get(post.id) === reportKey) reported.delete(post.id); };
       chrome.runtime.sendMessage({
-        type: "decision", platform: feed.platform, id: post.id,
+        type: "record-decision", source: feed.source, id: post.id,
         title: post.title, ...post.state, post: post.state,
         probability
       })
@@ -55,13 +55,13 @@
     timer = setTimeout(scan, delay);
   }
 
-  async function classify(post, key) {
+  async function requestDecision(post, key) {
     const started = generation;
     const pendingKey = `${started}:${key}`;
     pending.add(pendingKey);
     try {
       const response = await chrome.runtime.sendMessage({
-        type: "classify", platform: feed.platform, post: post.state
+        type: "request-decision", source: feed.source, post: post.state
       });
       if (started !== generation) return;
       if (typeof response?.probability === "number" && Number.isFinite(response.probability) && response.probability >= 0 && response.probability <= 1) {
@@ -99,11 +99,11 @@
       }
       const key = fingerprint(post);
       const probability = results.get(key);
-      if (Number.isFinite(probability)) report(post, probability, key);
+      if (Number.isFinite(probability)) recordDecision(post, probability, key);
       if (Number.isFinite(probability) && probability > settings.threshold) mark(post);
       else unmark(post.element);
       if (hasApiKey && settings.model && !results.has(key) && !pending.has(`${generation}:${key}`)) {
-        if (Date.now() >= retryAt) void classify(post, key);
+        if (Date.now() >= retryAt) void requestDecision(post, key);
         else waiting = true;
       }
     }
@@ -114,11 +114,11 @@
     // Invalidate outstanding results immediately when settings change.
     const started = ++generation;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "settings", platform: feed.platform });
+      const response = await chrome.runtime.sendMessage({ type: "settings", source: feed.source });
       if (!response?.ok || started !== generation) return;
       settings = response.settings;
-      if (feed.platform === "twitter") {
-        settings = { ...settings, policy: settings.twitterPolicy, threshold: settings.twitterThreshold };
+      if (feed.source === "x") {
+        settings = { ...settings, policy: settings.xPolicy, threshold: settings.xThreshold };
       }
       hasApiKey = response.hasApiKey;
       results.clear();

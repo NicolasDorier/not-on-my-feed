@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, DEFAULT_TWITTER_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
-import { classifyPost, listModels } from "../extension/venice.js";
+import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, DEFAULT_X_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
+import { requestDecision, listModels } from "../extension/venice.js";
 
 const decision = probability => ({
   answers: { flagged: { type: "noul", noul: probability } },
@@ -31,11 +31,11 @@ test("request bounds untrusted post data separately from instructions", () => {
   }
 });
 
-test("Twitter requests normalize their own fields without carrying Reddit scores or interface data", () => {
+test("X requests normalize their own fields without carrying Reddit scores or interface data", () => {
   const request = buildRequest({
     text: " x ".repeat(2000), author: "@Example", quotedText: "q".repeat(2000),
     quotedAuthor: "@Quoted", voteScore: 0, cookie: "private"
-  }, "test", "Flag spam.", "twitter");
+  }, "test", "Flag spam.", "x");
   assert.deepEqual(request.state.post, {
     text: "x ".repeat(1000).slice(0, 2000), author: "Example",
     quotedText: "q".repeat(1000), quotedAuthor: "Quoted"
@@ -45,21 +45,33 @@ test("Twitter requests normalize their own fields without carrying Reddit scores
   const migrated = normalizeSettings({ policy: "Existing Reddit policy", threshold: 0.8 });
   assert.equal(migrated.policy, "Existing Reddit policy");
   assert.equal(migrated.threshold, 0.8);
-  assert.equal(migrated.twitterPolicy, DEFAULT_TWITTER_POLICY);
-  assert.equal(migrated.twitterThreshold, 0.5);
-  assert.equal(normalizeSettings({ twitterThreshold: 5 }).twitterThreshold, 1);
-  assert.equal(normalizeSettings({ twitterPolicy: "  Twitter policy  " }).twitterPolicy, "Twitter policy");
+  assert.equal(migrated.xPolicy, DEFAULT_X_POLICY);
+  assert.equal(migrated.xThreshold, 0.5);
+  assert.equal(normalizeSettings({ xThreshold: 5 }).xThreshold, 1);
+  assert.equal(normalizeSettings({ xPolicy: "  X policy  " }).xPolicy, "X policy");
 });
 
-test("Twitter cache follows text, quoted context and authors but ignores likes and thresholds", async () => {
+test("X settings preserve older saved policies and thresholds without overriding newer edits", () => {
+  const legacy = { twitterPolicy: "Keep research. Flag advertisements.", twitterThreshold: 0.73 };
+  const migrated = normalizeSettings(legacy);
+  assert.equal(migrated.xPolicy, legacy.twitterPolicy);
+  assert.equal(migrated.xThreshold, 0.73);
+  assert.deepEqual(normalizeSettings(migrated), migrated, "canonical saves preserve migrated preferences");
+  const edited = normalizeSettings({ ...legacy, xPolicy: "Flag politics.", xThreshold: 0 });
+  assert.equal(edited.xPolicy, "Flag politics.");
+  assert.equal(edited.xThreshold, 0, "a zero threshold is an intentional edit");
+});
+
+test("X cache follows text, quoted context and authors but ignores likes and thresholds", async () => {
   const post = { text: "A post", author: "Example", quotedText: "Quote", quotedAuthor: "Other" };
-  const key = await cacheKey(post, "test", "Policy", "twitter");
+  const key = await cacheKey(post, "test", "Policy", "x");
+  assert.equal(key, await cacheKey(post, "test", "Policy", "twitter"), "old source names reuse the same decisions");
   for (const change of [{ text: "Different" }, { author: "Other" }, { quotedText: "Another quote" }, { quotedAuthor: "Someone" }]) {
-    assert.notEqual(key, await cacheKey({ ...post, ...change }, "test", "Policy", "twitter"));
+    assert.notEqual(key, await cacheKey({ ...post, ...change }, "test", "Policy", "x"));
   }
-  assert.equal(key, await cacheKey({ ...post, likes: 100, threshold: 1 }, "test", "Policy", "twitter"));
+  assert.equal(key, await cacheKey({ ...post, likes: 100, threshold: 1 }, "test", "Policy", "x"));
   assert.notEqual(key, await cacheKey(post, "test", "Policy", "reddit"));
-  assert.notEqual(key, await cacheKey(post, "test", "Other policy", "twitter"));
+  assert.notEqual(key, await cacheKey(post, "test", "Other policy", "x"));
 });
 
 test("incomplete, wrong-type or out-of-range decision answers never hide a post", () => {
@@ -117,7 +129,7 @@ test("Venice adapter authenticates account discovery and uses only the Decisions
     return Response.json(url.includes("/models") ? { data: [] } : decision(0.8));
   };
   assert.deepEqual(await listModels("private-key", fetcher), []);
-  const result = await classifyPost({ title: "Example", voteScore: 0 }, { model: "test", policy: "Flag advertisements." }, "private-key", fetcher);
+  const result = await requestDecision({ title: "Example", voteScore: 0 }, { model: "test", policy: "Flag advertisements." }, "private-key", fetcher);
   assert.equal(calls[0].url, "https://api.venice.ai/api/v1/models?type=decision");
   assert.equal(calls[0].options.headers.Authorization, "Bearer private-key");
   assert.equal(calls[1].url, "https://api.venice.ai/api/v1/decisions");
@@ -130,13 +142,26 @@ test("Venice adapter authenticates account discovery and uses only the Decisions
   assert.equal(calls.length, 2, "no chat discovery or fallback");
 });
 
+test("Venice decision requests use the selected source's post data", async () => {
+  let body;
+  await requestDecision({
+    text: "A post", author: "example", quotedText: "Context", quotedAuthor: "quoted"
+  }, { model: "test", policy: "Flag advertisements.", source: "x" }, "private-key", async (_, options) => {
+    body = JSON.parse(options.body);
+    return Response.json(decision(0.8));
+  });
+  assert.deepEqual(body.state.post, {
+    text: "A post", author: "example", quotedText: "Context", quotedAuthor: "quoted"
+  });
+});
+
 test("rate limits honor Retry-After and do not leak server responses or credentials", async () => {
   await assert.rejects(
-    classifyPost({ title: "Example" }, { model: "test" }, "secret", async () => new Response("sensitive server body", { status: 429, headers: { "Retry-After": "120" } })),
+    requestDecision({ title: "Example" }, { model: "test" }, "secret", async () => new Response("sensitive server body", { status: 429, headers: { "Retry-After": "120" } })),
     error => error.retryMs === 120000 && !error.message.includes("secret") && !error.message.includes("sensitive")
   );
   await assert.rejects(
-    classifyPost({}, { model: "test" }, "secret", async () => { throw new Error("secret"); }),
+    requestDecision({}, { model: "test" }, "secret", async () => { throw new Error("secret"); }),
     error => error.message.includes("timed out") && !error.message.includes("secret")
   );
 });

@@ -4,7 +4,7 @@ Click the extension’s toolbar icon to open its settings.
 
 ## Write your rules
 
-**Reddit** and **Twitter** each have a policy and threshold. Describe what to
+**Reddit** and **X** each have a policy and threshold. Describe what to
 hide and what to keep, then **Save settings**. The API key, model and
 **Enable filtering** toggle are shared.
 
@@ -21,8 +21,8 @@ The example above each policy editor shows what the model receives:
 
 Only captured text is evaluated—not images, videos or linked articles.
 A missing body preview does not mean the original post has no body.
-The model applies subreddit restrictions in your policy; those posts still
-require classification.
+The decision model applies subreddit restrictions in your policy; those posts
+still require decisions.
 
 ## Review decisions
 
@@ -31,7 +31,7 @@ Expand a row to see the probability and policy used, or click its title to open
 the original. Deliberately opened posts are not hidden.
 
 **Flagged today**, **Scanned today** and **Flag rate** update live.
-Successfully classified posts count once per local day across tabs and reloads,
+Posts with recorded decisions count once per local day across tabs and reloads,
 including cached decisions. Failures do not count as scanned.
 Clearing review history or the cache does not reset these counters.
 

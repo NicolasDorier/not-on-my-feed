@@ -8,7 +8,7 @@ be flagged or kept.
 
 **Source**:
 A service whose posts can be filtered. Reddit and X are the current sources.
-_Avoid_: Platform, site when referring to this concept.
+_Avoid_: Platform, site when referring to this concept; Twitter when naming X.
 
 **Post**:
 A piece of content from a source that can be evaluated against a policy.

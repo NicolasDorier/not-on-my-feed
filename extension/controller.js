@@ -1,10 +1,10 @@
-import { cacheKey, clean, localDate, normalizePost, normalizeSettings } from "./core.js";
-import { classifyPost, listModels } from "./venice.js";
+import { cacheKey, clean, localDate, normalizePost, normalizeSettings, normalizeSource } from "./core.js";
+import { requestDecision, listModels } from "./venice.js";
 
 const emptyCounts = () => ({ all: 0 });
 
 // Serialize storage operations only; Venice requests run concurrently.
-export function createController(storage, api = { classifyPost, listModels }, now = () => Date.now()) {
+export function createController(storage, api = { requestDecision, listModels }, now = () => Date.now()) {
   let queue = Promise.resolve();
 
   function serialize(action) {
@@ -16,42 +16,49 @@ export function createController(storage, api = { classifyPost, listModels }, no
   async function handle(message, trusted) {
     const saved = await storage.get(null);
     const settings = normalizeSettings(saved.settings);
-    const platform = message.platform === "twitter" ? "twitter" : "reddit";
-    const filtering = platform === "twitter"
-      ? { ...settings, platform, policy: settings.twitterPolicy, threshold: settings.twitterThreshold }
+    // Accept the old source field and message names at the compatibility boundary.
+    const source = normalizeSource(message.source ?? message.platform);
+    const type = { classify: "request-decision", decision: "record-decision" }[message.type] || message.type;
+    const filtering = source === "x"
+      ? { ...settings, source, policy: settings.xPolicy, threshold: settings.xThreshold }
       : settings;
     const day = localDate(new Date(now()));
     const usage = saved.usage?.date === day ? saved.usage : { date: day, requests: 0, tokens: 0 };
     const stats = saved.flagStats?.date === day ? saved.flagStats : {
       date: day, today: emptyCounts(), total: saved.flagStats?.total || emptyCounts(), seen: {}
     };
-    const recentFlags = Array.isArray(saved.recentFlags) ? saved.recentFlags : [];
+    // Keep historical storage/wire names so existing settings and Review survive updates.
+    const reviewHistory = Array.isArray(saved.recentFlags) ? saved.recentFlags : [];
     // Seed upgrades from known daily flags and retained activity, not API usage
-    // (which includes failures and repeated classifications of the same post).
+    // (which includes failures and repeated decision requests for the same post).
     stats.scannedSeen ||= Object.fromEntries([
       ...Object.keys(stats.seen),
-      ...recentFlags.filter(entry => entry.date === day).map(entry => entry.id)
+      ...reviewHistory.filter(entry => entry.date === day).map(entry => entry.id)
     ].map(id => [id, true]));
     const flagged = {
       date: day, today: stats.today, total: stats.total,
       scannedToday: Math.max(stats.today.all, Object.keys(stats.scannedSeen).length)
     };
     if (message.type === "settings") {
-      return { settings, hasApiKey: Boolean(saved.apiKey), ...(trusted ? { flagged, recentFlags, usage, lastError: saved.lastError || "", cacheSize: Object.keys(saved.cache || {}).length } : {}) };
+      // Older open tabs still expect the pre-X settings fields.
+      if (!trusted && message.platform === "twitter") {
+        return { settings: { ...settings, twitterPolicy: settings.xPolicy, twitterThreshold: settings.xThreshold }, hasApiKey: Boolean(saved.apiKey) };
+      }
+      return { settings, hasApiKey: Boolean(saved.apiKey), ...(trusted ? { flagged, recentFlags: reviewHistory, usage, lastError: saved.lastError || "", cacheSize: Object.keys(saved.cache || {}).length } : {}) };
     }
-    if (message.type === "stats" && trusted) return { flagged, recentFlags };
+    if (message.type === "stats" && trusted) return { flagged, recentFlags: reviewHistory };
     if (message.type === "clear-history" && trusted) {
       await storage.set({ recentFlags: [], flagStats: stats });
       return {};
     }
-    if (message.type === "flagged" || message.type === "decision") {
+    if (type === "flagged" || type === "record-decision") {
       const id = String(message.id || "").toLowerCase();
       // Reject reports from obsolete deterministic/category content scripts.
       if (message.kind !== undefined && message.kind !== "ai") return { skipped: true };
-      if (!filtering.enabled || !(platform === "twitter" ? /^tw_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
+      if (!filtering.enabled || !(source === "x" ? /^tw_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
       const validProbability = typeof message.probability === "number" && Number.isFinite(message.probability) && message.probability >= 0 && message.probability <= 1;
-      if (message.type === "decision" && !validProbability) return { skipped: true };
-      const isFlagged = message.type === "flagged" || message.probability > filtering.threshold;
+      if (type === "record-decision" && !validProbability) return { skipped: true };
+      const isFlagged = type === "flagged" || message.probability > filtering.threshold;
       const update = {};
       if (!Object.hasOwn(stats.scannedSeen, id)) {
         stats.scannedSeen[id] = true;
@@ -65,14 +72,14 @@ export function createController(storage, api = { classifyPost, listModels }, no
         update.flagStats = stats;
       }
       const title = clean(message.title, 300);
-      const previous = recentFlags.find(entry => entry.id === id && entry.date === day);
-      if (title && (!previous || message.type === "decision")) {
+      const previous = reviewHistory.find(entry => entry.id === id && entry.date === day);
+      if (title && (!previous || type === "record-decision")) {
         const probability = value => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1 ? value : null;
         const entry = {
-          id, date: day, flaggedAt: now(), title,
+          id, date: day, flaggedAt: now(), title, // Legacy timestamp covers kept outcomes too.
           body: clean(message.body, 500),
-          ...(platform === "twitter" ? {
-            platform, ...normalizePost(message.post, platform)
+          ...(source === "x" ? {
+            platform: "twitter", ...normalizePost(message.post, source) // Historical Review storage format.
           } : {}),
           subreddit: clean(message.subreddit, 100).toLowerCase().replace(/[^a-z0-9_]/g, ""),
           probability: probability(message.probability),
@@ -83,9 +90,9 @@ export function createController(storage, api = { classifyPost, listModels }, no
           threshold: filtering.threshold,
           policy: filtering.policy
         };
-        // Keep one daily row per post; changed decisions move to the top.
+        // Keep one daily row per post; changed decisions or outcomes move to the top.
         const unchanged = previous && ["title", "body", "subreddit", "probability", "voteScore", "flagged", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
-        if (!unchanged) update.recentFlags = [entry, ...recentFlags.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
+        if (!unchanged) update.recentFlags = [entry, ...reviewHistory.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
       }
       if (Object.keys(update).length) await storage.set(update);
       return {};
@@ -105,11 +112,11 @@ export function createController(storage, api = { classifyPost, listModels }, no
       await storage.set({ cache: {} });
       return {};
     }
-    if (message.type !== "classify") throw new Error("Unsupported request.");
-    const post = normalizePost(message.post, platform);
-    if (!filtering.enabled || !(platform === "twitter" ? post.text || post.quotedText : post.title)) return { skipped: true };
+    if (type !== "request-decision") throw new Error("Unsupported request.");
+    const post = normalizePost(message.post, source);
+    if (!filtering.enabled || !(source === "x" ? post.text || post.quotedText : post.title)) return { skipped: true };
     if (!saved.apiKey || !settings.model) return { skipped: true };
-    const key = await cacheKey(post, settings.model, filtering.policy, platform);
+    const key = await cacheKey(post, settings.model, filtering.policy, source);
     const cache = saved.cache || {};
     if (Object.hasOwn(cache, key)) return { probability: cache[key] };
     if (saved.cooldownUntil > now()) return { error: saved.lastError, retryAt: saved.cooldownUntil };
@@ -118,7 +125,7 @@ export function createController(storage, api = { classifyPost, listModels }, no
     // Release the storage queue before starting network I/O.
     return async () => {
       try {
-        const result = await api.classifyPost(post, filtering, saved.apiKey);
+        const result = await api.requestDecision(post, filtering, saved.apiKey);
         await serialize(async () => {
           const latest = await storage.get(null);
           const cache = latest.cache || {};

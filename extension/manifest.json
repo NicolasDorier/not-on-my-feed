@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Not on my Feed",
   "version": "0.1.0",
-  "description": "Filter Reddit and Twitter/X feeds with your own policy and Venice AI key.",
+  "description": "Filter Reddit and X feeds with your own policy and Venice AI key.",
   "minimum_chrome_version": "120",
   "icons": {
     "16": "icons/icon-16.png",
@@ -33,7 +33,7 @@
     },
     {
       "matches": ["https://x.com/*", "https://www.x.com/*", "https://twitter.com/*", "https://www.twitter.com/*"],
-      "js": ["twitter.js", "content.js"],
+      "js": ["x.js", "content.js"],
       "css": ["content.css"],
       "run_at": "document_idle"
     }

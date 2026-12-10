@@ -23,9 +23,9 @@
         <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><ellipse cx="12" cy="15" rx="9" ry="6"/><path d="m12 9 2-6 4 1M4 11a2.5 2.5 0 1 0-2 4m18-4a2.5 2.5 0 1 1 2 4M8 17c2 2 6 2 8 0"/><circle cx="20" cy="4" r="2"/><circle cx="8" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="14" r="1" fill="currentColor" stroke="none"/></svg>
         Reddit
       </button>
-      <button class="settings__tab" id="twitter-tab" type="button" role="tab" aria-controls="twitter-panel" aria-selected="false" tabindex="-1">
+      <button class="settings__tab" id="x-tab" type="button" role="tab" aria-controls="x-panel" aria-selected="false" tabindex="-1">
         <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m4 3 16 18M20 3 4 21M4 3h5l11 18h-5Z"/></svg>
-        Twitter
+        X
       </button>
       <button class="settings__tab" id="settings-tab" type="button" role="tab" aria-controls="settings-panel" aria-selected="false" tabindex="-1">
         <svg class="settings__tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h3m6 0h7M4 17h7m6 0h3"/><circle cx="10" cy="7" r="3"/><circle cx="14" cy="17" r="3"/></svg>
@@ -65,7 +65,7 @@
         <section class="settings__panel" aria-labelledby="rules-heading">
           <h2 id="rules-heading">Feed filtering</h2>
           <section class="settings__state-reference" aria-labelledby="state-heading">
-            <h3 id="state-heading">State sent to Jev</h3>
+            <h3 id="state-heading">Post data sent to the decision model</h3>
             <p>One post per request, available as <code>state.post</code>.</p>
             <pre class="settings__state-example"><code>{
   "post": {
@@ -82,11 +82,11 @@
           <p class="settings__hint">Posts are removed when their flag probability exceeds this threshold. Higher values hide fewer posts.</p>
         </section>
       </div>
-      <div id="twitter-panel" role="tabpanel" aria-labelledby="twitter-tab" hidden>
-        <section class="settings__panel" aria-labelledby="twitter-heading">
-          <h2 id="twitter-heading">Twitter / X filtering</h2>
-          <section class="settings__state-reference" aria-labelledby="twitter-state-heading">
-            <h3 id="twitter-state-heading">State sent to Jev</h3>
+      <div id="x-panel" role="tabpanel" aria-labelledby="x-tab" hidden>
+        <section class="settings__panel" aria-labelledby="x-heading">
+          <h2 id="x-heading">X filtering</h2>
+          <section class="settings__state-reference" aria-labelledby="x-state-heading">
+            <h3 id="x-state-heading">Post data sent to the decision model</h3>
             <p>One post per request, available as <code>state.post</code>.</p>
             <pre class="settings__state-example"><code>{
   "post": {
@@ -97,16 +97,16 @@
   }
 }</code></pre>
           </section>
-          <label class="settings__field"><span>Twitter policy</span><textarea name="twitterPolicy" rows="9" maxlength="10000" required></textarea></label>
+          <label class="settings__field"><span>X policy</span><textarea name="xPolicy" rows="9" maxlength="10000" required></textarea></label>
           <p class="settings__hint">Describe what to flag and what to keep. Reposts use the original tweet.</p>
-          <label class="settings__field"><span>Twitter threshold (%)</span><input type="number" name="twitterThreshold" min="0" max="100" step="1" required></label>
-          <p class="settings__hint">Higher values hide fewer posts. Tweets you deliberately open stay visible.</p>
+          <label class="settings__field"><span>X threshold (%)</span><input type="number" name="xThreshold" min="0" max="100" step="1" required></label>
+          <p class="settings__hint">Higher values hide fewer posts. Posts you deliberately open stay visible.</p>
         </section>
       </div>
       <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
         <section class="settings__panel">
           <label class="settings__check settings__enable"><input class="btcpay-toggle" type="checkbox" name="enabled"> Enable filtering</label>
-          <p class="settings__hint">Changes apply to open Reddit and Twitter / X tabs when saved.</p>
+          <p class="settings__hint">Changes apply to open Reddit and X tabs when saved.</p>
         </section>
         <section class="settings__panel" aria-labelledby="venice-heading">
           <h2 id="venice-heading">Venice connection</h2>
@@ -117,7 +117,7 @@
             <button class="settings__remove-key settings__button--danger" type="button">Forget key</button>
           </div>
           <div class="settings__models" hidden>
-            <div class="settings__field"><label for="model">Model</label><select id="model" name="model"><option value="">Refresh models to choose</option></select></div>
+            <div class="settings__field"><label for="model">Decision model</label><select id="model" name="model"><option value="">Refresh models to choose</option></select></div>
             <button class="settings__refresh settings__button--secondary" type="button">Refresh models</button>
           </div>
         </section>
@@ -125,7 +125,7 @@
           <summary>Advanced &amp; diagnostics</summary>
           <p class="settings__usage"></p>
           <p class="settings__last-error" role="status"></p>
-          <button class="settings__clear-cache settings__button--secondary" type="button">Clear classification cache</button>
+          <button class="settings__clear-cache settings__button--secondary" type="button">Clear decision cache</button>
         </details>
       </div>
       <div class="settings__actions" hidden>

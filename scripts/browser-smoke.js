@@ -54,12 +54,12 @@ try {
   await options.getByRole("link", { name: "Add an API key in Settings", exact: true }).click();
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await options.getByLabel("Venice API key", { exact: true }).evaluate(element => element === document.activeElement), true);
-  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false);
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).isVisible(), false);
   assert.equal(await options.getByRole("button", { name: "Refresh models" }).isVisible(), false);
   await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
-  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), true);
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).isVisible(), true);
   await options.getByLabel("Venice API key", { exact: true }).fill("   ");
-  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false);
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).isVisible(), false);
   await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "tab changes do not dismiss the missing-key warning");
@@ -69,7 +69,7 @@ try {
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).isVisible(), true);
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), false);
   await options.keyboard.press("ArrowRight");
-  assert.equal(await options.getByRole("tab", { name: "Twitter", exact: true }).getAttribute("aria-selected"), "true");
+  assert.equal(await options.getByRole("tab", { name: "X", exact: true }).getAttribute("aria-selected"), "true");
   await options.keyboard.press("ArrowRight");
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true");
   assert.equal(await options.getByLabel("Enable filtering", { exact: true }).isVisible(), true);
@@ -77,17 +77,17 @@ try {
   assert.equal(context.pages().filter(page => new URL(page.url()).pathname.endsWith("/options.html")).length, 1, "reopening focuses the existing configuration tab");
   await options.getByRole("button", { name: "Refresh models" }).click();
   await options.getByText("Models refreshed. Choose one and save.").waitFor();
-  assert.equal(await options.getByLabel("Model", { exact: true }).inputValue(), "");
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).inputValue(), "");
   assert.equal(await options.getByRole("option", { name: /legacy-chat-model/ }).count(), 0);
   const customPolicy = "Flag synthetic test posts. Keep other posts.";
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByLabel("Filtering policy", { exact: true }).fill(customPolicy);
   await options.getByRole("button", { name: "Save settings" }).click();
   assert.equal(await options.getByRole("tab", { name: "Settings", exact: true }).getAttribute("aria-selected"), "true", "saving reveals the tab containing a missing required field");
-  assert.equal(await options.getByLabel("Model", { exact: true }).evaluate(element => element.validity.valueMissing), true);
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).evaluate(element => element.validity.valueMissing), true);
   await options.getByLabel("Venice API key", { exact: true }).fill("synthetic-key-not-a-secret");
   assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "an unsaved key does not enable filtering");
-  await options.getByLabel("Model", { exact: true }).selectOption("jev-latest");
+  await options.getByLabel("Decision model", { exact: true }).selectOption("jev-latest");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByRole("button", { name: "Save settings" }).click();
   await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
@@ -96,7 +96,7 @@ try {
   assert.equal(await options.getByRole("tab", { name: "Reddit", exact: true }).getAttribute("aria-selected"), "true", "the Reddit tab survives reload through its URL hash");
   await options.getByText("Key saved. Leave blank to keep it.").waitFor({ state: "attached" });
   assert.equal(await options.getByLabel("Venice API key", { exact: true }).inputValue(), "", "stored key isn't displayed");
-  assert.equal(await options.getByLabel("Model", { exact: true }).inputValue(), "jev-latest");
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).inputValue(), "jev-latest");
   assert.equal(await options.locator(".settings__actions").isVisible(), false);
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "the custom policy survives saving and reload");
   await options.getByLabel("Filtering policy", { exact: true }).fill("An unsaved policy change");
@@ -106,7 +106,7 @@ try {
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "discard restores the saved policy");
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   const enabledToggle = options.getByLabel("Enable filtering", { exact: true });
-  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), true, "a saved key keeps the model selector visible with an empty key field");
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).isVisible(), true, "a saved key keeps the model selector visible with an empty key field");
   await enabledToggle.focus();
   await options.keyboard.press("Space");
   assert.equal(await enabledToggle.isChecked(), false, "toggle supports the keyboard");
@@ -131,29 +131,29 @@ try {
   await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "50");
 
-  const twitterPolicy = "Flag synthetic negative tweets. Keep other tweets.";
-  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
-  await options.getByLabel("Twitter policy", { exact: true }).fill(twitterPolicy);
-  await options.getByLabel("Twitter threshold (%)", { exact: true }).fill("65");
+  const xPolicy = "Flag synthetic negative posts. Keep other posts.";
+  await options.getByRole("tab", { name: "X", exact: true }).click();
+  await options.getByLabel("X policy", { exact: true }).fill(xPolicy);
+  await options.getByLabel("X threshold (%)", { exact: true }).fill("65");
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByRole("button", { name: "Save settings" }).click();
   await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
-  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
+  await options.getByRole("tab", { name: "X", exact: true }).click();
   await options.reload();
-  await options.getByLabel("Twitter policy", { exact: true }).waitFor();
-  assert.equal(await options.getByRole("tab", { name: "Twitter", exact: true }).getAttribute("aria-selected"), "true");
-  await options.waitForFunction(policy => document.querySelector('[name="twitterPolicy"]').value === policy, twitterPolicy);
-  assert.equal(await options.getByLabel("Twitter threshold (%)", { exact: true }).inputValue(), "65");
-  assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "Twitter settings do not overwrite Reddit policy");
-  await options.getByLabel("Twitter policy", { exact: true }).fill("Unsaved Twitter policy");
+  await options.getByLabel("X policy", { exact: true }).waitFor();
+  assert.equal(await options.getByRole("tab", { name: "X", exact: true }).getAttribute("aria-selected"), "true");
+  await options.waitForFunction(policy => document.querySelector('[name="xPolicy"]').value === policy, xPolicy);
+  assert.equal(await options.getByLabel("X threshold (%)", { exact: true }).inputValue(), "65");
+  assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "X settings do not overwrite Reddit policy");
+  await options.getByLabel("X policy", { exact: true }).fill("Unsaved X policy");
   await options.getByRole("button", { name: "Discard changes", exact: true }).click();
   await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
-  assert.equal(await options.getByLabel("Twitter policy", { exact: true }).inputValue(), twitterPolicy);
+  assert.equal(await options.getByLabel("X policy", { exact: true }).inputValue(), xPolicy);
 
   // Exercise both themes and narrow layouts with the bundled font actually loaded.
   for (const colorScheme of ["light", "dark"]) {
     await options.emulateMedia({ colorScheme });
-    for (const tab of ["Settings", "Reddit", "Twitter"]) {
+    for (const tab of ["Settings", "Reddit", "X"]) {
       await options.getByRole("tab", { name: tab, exact: true }).click();
       for (const width of [1280, 390]) {
         await options.setViewportSize({ width, height: 900 });
@@ -309,7 +309,7 @@ try {
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   await options.getByText("More actions", { exact: true }).click();
   await options.getByRole("button", { name: "Clear review history", exact: true }).click();
-  await options.getByText("No activity yet. Reviewed posts will appear here as you browse Reddit or Twitter.", { exact: true }).waitFor();
+  await options.getByText("No activity yet. Reviewed posts will appear here as you browse Reddit or X.", { exact: true }).waitFor();
   assert.equal(await options.locator(".settings__review-item").count(), 0);
   assert.equal(await options.locator(".settings__scanned-today").textContent(), "3", "clearing history preserves scan counts");
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "88", "clearing review history preserves unsaved edits");
@@ -329,15 +329,15 @@ try {
   });
   assert.equal(attempt.result.value, "blocked");
 
-  // Exercise Twitter through its actual content-script permissions and worker route.
+  // Exercise X through its actual content-script permissions and worker route.
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByLabel("Enable filtering", { exact: true }).check();
   await options.getByRole("button", { name: "Save settings" }).click();
   await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
   await options.getByRole("tab", { name: "Review", exact: true }).click();
-  const twitter = await context.newPage();
-  twitter.on("pageerror", error => errors.push(error.message));
-  await twitter.route("https://x.com/**", route => route.fulfill({
+  const x = await context.newPage();
+  x.on("pageerror", error => errors.push(error.message));
+  await x.route("https://x.com/**", route => route.fulfill({
     contentType: "text/html",
     body: `<!doctype html><html><body>
       <article data-testid="tweet">
@@ -351,47 +351,47 @@ try {
       </article>
     </body></html>`
   }));
-  await twitter.goto("https://x.com/home");
-  await twitter.locator("article").first().waitFor({ state: "hidden" });
-  const twitterReview = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A synthetic negative tweet", exact: true }) });
+  await x.goto("https://x.com/home");
+  await x.locator("article").first().waitFor({ state: "hidden" });
+  const xReview = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A synthetic negative tweet", exact: true }) });
   const keptTweet = options.locator(".settings__review-item").filter({ has: options.getByRole("link", { name: "A kept tweet", exact: true }) });
-  await twitterReview.waitFor();
+  await xReview.waitFor();
   await keptTweet.waitFor();
-  assert.equal(await twitterReview.locator(".settings__review-link").getAttribute("href"), "https://x.com/i/status/2130323117708923363");
-  assert.equal(await twitterReview.getByRole("img", { name: "Twitter", exact: true }).count(), 1);
-  assert.equal(await twitterReview.locator(".settings__review-account").textContent(), "@Example");
-  assert.equal(await twitterReview.locator(".settings__review-outcome").textContent(), "Flagged");
+  assert.equal(await xReview.locator(".settings__review-link").getAttribute("href"), "https://x.com/i/status/2130323117708923363");
+  assert.equal(await xReview.getByRole("img", { name: "X", exact: true }).count(), 1);
+  assert.equal(await xReview.locator(".settings__review-account").textContent(), "@Example");
+  assert.equal(await xReview.locator(".settings__review-outcome").textContent(), "Flagged");
   assert.equal(await keptTweet.locator(".settings__review-outcome").textContent(), "Kept");
-  assert.equal(await twitter.locator("article").last().isVisible(), true);
-  await twitterReview.locator(".settings__review-summary").press("Space");
-  assert.equal(await twitterReview.locator(".settings__review-policy p").textContent(), twitterPolicy);
-  assert.equal(await twitterReview.locator(".settings__review-quote").textContent(), "Quoted @Quoted: Quoted context");
-  assert.doesNotMatch(await twitterReview.locator(".settings__review-scores").textContent(), /Vote score/);
-  const twitterRequest = await worker.evaluate(() => globalThis.testCalls.find(call => call.state.post.text === "A synthetic negative tweet"));
-  assert.deepEqual(twitterRequest.state.post, { text: "A synthetic negative tweet", author: "Example", quotedText: "Quoted context", quotedAuthor: "Quoted" });
-  assert.ok(twitterRequest.questions.flagged.instructions.includes(twitterPolicy));
+  assert.equal(await x.locator("article").last().isVisible(), true);
+  await xReview.locator(".settings__review-summary").press("Space");
+  assert.equal(await xReview.locator(".settings__review-policy p").textContent(), xPolicy);
+  assert.equal(await xReview.locator(".settings__review-quote").textContent(), "Quoted @Quoted: Quoted context");
+  assert.doesNotMatch(await xReview.locator(".settings__review-scores").textContent(), /Vote score/);
+  const xRequest = await worker.evaluate(() => globalThis.testCalls.find(call => call.state.post.text === "A synthetic negative tweet"));
+  assert.deepEqual(xRequest.state.post, { text: "A synthetic negative tweet", author: "Example", quotedText: "Quoted context", quotedAuthor: "Quoted" });
+  assert.ok(xRequest.questions.flagged.instructions.includes(xPolicy));
   const callsBeforeReload = await worker.evaluate(() => globalThis.testCalls.length);
-  await twitter.reload();
-  await twitter.locator("article").first().waitFor({ state: "hidden" });
+  await x.reload();
+  await x.locator("article").first().waitFor({ state: "hidden" });
   assert.equal(await worker.evaluate(() => globalThis.testCalls.length), callsBeforeReload);
-  assert.equal(await options.locator(".settings__flagged-today").textContent(), "3", "Twitter and Reddit share daily totals without recounting cached tweets");
+  assert.equal(await options.locator(".settings__flagged-today").textContent(), "3", "X and Reddit share daily totals without recounting cached posts");
   assert.equal(await options.locator(".settings__scanned-today").textContent(), "5");
   assert.equal(await options.locator(".settings__flag-rate").textContent(), "60%");
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByLabel("Enable filtering", { exact: true }).uncheck();
   await options.getByRole("button", { name: "Save settings" }).click();
-  await twitter.locator("article").first().waitFor({ state: "visible" });
+  await x.locator("article").first().waitFor({ state: "visible" });
   await reddit.locator("article").first().waitFor({ state: "visible" });
-  await options.getByRole("tab", { name: "Twitter", exact: true }).click();
+  await options.getByRole("tab", { name: "X", exact: true }).click();
   if (process.env.SCREENSHOT_DIR) {
-    await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, "venice-twitter-dark.png"), fullPage: true, animations: "disabled" });
+    await options.screenshot({ path: join(process.env.SCREENSHOT_DIR, "x-dark.png"), fullPage: true, animations: "disabled" });
   }
   await options.getByRole("tab", { name: "Review", exact: true }).click();
 
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByRole("button", { name: "Forget key", exact: true }).click();
   await options.locator(".settings__setup-warning").waitFor();
-  assert.equal(await options.getByLabel("Model", { exact: true }).isVisible(), false, "forgetting the key hides model selection");
+  assert.equal(await options.getByLabel("Decision model", { exact: true }).isVisible(), false, "forgetting the key hides model selection");
   assert.equal(await options.getByRole("button", { name: "Refresh models" }).isVisible(), false);
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   assert.equal(await options.locator(".settings__setup-warning").isVisible(), true, "removing the key restores the warning");
@@ -420,7 +420,7 @@ try {
   assert.match(await legacyReview.locator(".settings__review-meta").textContent(), /Previous policy/);
   assert.equal(await legacyReview.locator(".settings__review-probability").textContent(), "90%");
   assert.deepEqual(errors, []);
-  console.log("Browser smoke passed: configuration tab, saved settings, responsive themes, bundled fonts, model discovery, Reddit and Twitter filtering, cache, live settings, key isolation.");
+  console.log("Browser smoke passed: configuration tab, saved settings, responsive themes, bundled fonts, model discovery, Reddit and X filtering, cache, live settings, key isolation.");
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

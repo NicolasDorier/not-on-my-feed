@@ -37,7 +37,9 @@ tabs.forEach((tab, index) => {
     tabs[next].focus();
   });
 });
-selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === location.hash) || tabs[0]);
+// Keep old bookmarks to the X settings tab working.
+const initialHash = location.hash === "#twitter" ? "#x" : location.hash;
+selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === initialHash) || tabs[0]);
 document.querySelector(".settings__configure-key").addEventListener("click", event => {
   event.preventDefault();
   selectTab(document.getElementById("settings-tab"));
@@ -95,11 +97,13 @@ function showHistory(entries) {
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "settings__history-empty";
-    empty.textContent = "No activity yet. Reviewed posts will appear here as you browse Reddit or Twitter.";
+    empty.textContent = "No activity yet. Reviewed posts will appear here as you browse Reddit or X.";
     fragment.append(empty);
   }
   for (const entry of entries) {
-    const twitter = entry.platform === "twitter";
+    // Historical Review entries use these storage names for both outcomes.
+    const { platform: source = "reddit", flaggedAt: reviewedAt } = entry;
+    const isX = source === "x" || source === "twitter";
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
@@ -118,23 +122,23 @@ function showHistory(entries) {
     summary.className = "settings__review-summary";
     const heading = document.createElement("span");
     heading.className = "settings__review-title";
-    const icon = document.querySelector(`#${twitter ? "twitter" : "reddit"}-tab svg`).cloneNode(true);
-    icon.setAttribute("class", "settings__review-platform");
+    const icon = document.querySelector(`#${isX ? "x" : "reddit"}-tab svg`).cloneNode(true);
+    icon.setAttribute("class", "settings__review-source");
     icon.removeAttribute("aria-hidden");
     icon.setAttribute("role", "img");
-    icon.setAttribute("aria-label", twitter ? "Twitter" : "Reddit");
+    icon.setAttribute("aria-label", isX ? "X" : "Reddit");
     heading.append(icon);
     const link = document.createElement("a");
     link.className = "settings__review-link";
     // Construct links locally from worker-validated IDs, never from page URLs.
-    link.href = twitter
+    link.href = isX
       ? `https://x.com/i/status/${encodeURIComponent(entry.id.replace(/^tw_/, ""))}`
       : `https://www.reddit.com/comments/${encodeURIComponent(entry.id.replace(/^t3_/, ""))}/`;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = entry.title;
     heading.append(link);
-    const account = twitter ? (entry.author ? `@${entry.author}` : "") : (entry.subreddit ? `r/${entry.subreddit}` : "");
+    const account = isX ? (entry.author ? `@${entry.author}` : "") : (entry.subreddit ? `r/${entry.subreddit}` : "");
     if (account) {
       const context = document.createElement("span");
       context.className = "settings__review-account";
@@ -153,21 +157,21 @@ function showHistory(entries) {
     const meta = document.createElement("p");
     meta.className = "settings__review-meta";
     meta.textContent = [
-      twitter ? `Twitter${entry.author ? ` · @${entry.author}` : ""}` : entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
-      new Date(entry.flaggedAt).toLocaleString(),
+      isX ? `X${entry.author ? ` · @${entry.author}` : ""}` : entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
+      new Date(reviewedAt).toLocaleString(),
       entry.kind === "score" ? "Previous vote rule" : !entry.policy ? "Previous policy" : "", modes[entry.mode],
-      entry.kind === "score" ? "No AI classification" : `${entry.model} · threshold ${percent(entry.threshold)}`
+      entry.kind === "score" ? "No model decision" : `${entry.model} · threshold ${percent(entry.threshold)}`
     ].filter(Boolean).join(" · ");
     const scores = document.createElement("p");
     scores.className = "settings__review-scores";
     scores.textContent = entry.kind === "score"
       ? `Vote score: ${entry.voteScore ?? "not available"}`
-      : `Flag probability: ${percent(entry.probability)}${twitter ? "" : ` · Vote score: ${entry.voteScore ?? "unknown"}`}`;
+      : `Flag probability: ${percent(entry.probability)}${isX ? "" : ` · Vote score: ${entry.voteScore ?? "unknown"}`}`;
     const body = document.createElement("p");
     body.className = "settings__review-body";
-    body.textContent = (twitter ? entry.text : entry.body) || "No body preview was visible in the feed.";
+    body.textContent = (isX ? entry.text : entry.body) || "No body preview was visible in the feed.";
     item.append(summary, meta, scores, body);
-    if (twitter && entry.quotedText) {
+    if (isX && entry.quotedText) {
       const quote = document.createElement("p");
       quote.className = "settings__review-body settings__review-quote";
       quote.textContent = `Quoted${entry.quotedAuthor ? ` @${entry.quotedAuthor}` : ""}: ${entry.quotedText}`;
@@ -194,8 +198,8 @@ async function load() {
   field("enabled").checked = result.settings.enabled;
   field("policy").value = result.settings.policy;
   field("threshold").value = Math.round(result.settings.threshold * 100);
-  field("twitterPolicy").value = result.settings.twitterPolicy;
-  field("twitterThreshold").value = Math.round(result.settings.twitterThreshold * 100);
+  field("xPolicy").value = result.settings.xPolicy;
+  field("xThreshold").value = Math.round(result.settings.xThreshold * 100);
   selectedModel = result.settings.model;
   showModels();
   document.querySelector(".settings__key-status").textContent = result.hasApiKey ? "Key saved. Leave blank to keep it." : "No key saved. Use a dedicated inference key.";
@@ -249,9 +253,9 @@ form.addEventListener("submit", event => {
   void run(async () => {
     const settings = {};
     settings.enabled = field("enabled").checked;
-    for (const name of ["model", "policy", "twitterPolicy"]) settings[name] = field(name).value;
+    for (const name of ["model", "policy", "xPolicy"]) settings[name] = field(name).value;
     settings.threshold = Number(field("threshold").value) / 100;
-    settings.twitterThreshold = Number(field("twitterThreshold").value) / 100;
+    settings.xThreshold = Number(field("xThreshold").value) / 100;
     await send({ type: "save", settings, apiKey: field("apiKey").value });
     field("apiKey").value = "";
     await load();
@@ -270,14 +274,14 @@ document.querySelector(".settings__remove-key").addEventListener("click", () => 
 document.querySelector(".settings__clear-cache").addEventListener("click", () => run(async () => {
   await send({ type: "clear-cache" });
   await load();
-  status.textContent = "Cache cleared. Posts may be classified again.";
+  status.textContent = "Decision cache cleared. Posts may need new decisions.";
 }));
 
 document.querySelector(".settings__clear-history").addEventListener("click", () => run(async () => {
   await send({ type: "clear-history" });
   await refreshStats();
   document.querySelector(".settings__overflow").open = false;
-  status.textContent = "Review history cleared. Counters and cached classifications are unchanged.";
+  status.textContent = "Review history cleared. Counters and cached decisions are unchanged.";
 }));
 
 document.querySelector(".settings__discard").addEventListener("click", () => run(async () => {

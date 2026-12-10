@@ -23,7 +23,7 @@ are stored locally, not synced. The key and review history are **unencrypted**.
 Use a dedicated inference key in a trusted browser profile.
 
 **Forget key** removes the saved key. **Clear review history** deletes the review
-list; **Clear classification cache** removes cached decisions. These are separate
+list; **Clear decision cache** removes cached decisions. These are separate
 actions and do not reset usage or daily counters.
 
 ## What costs money

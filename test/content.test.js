@@ -30,10 +30,12 @@ function fixture(t, html, settings = {}, classify = async () => ({ probability: 
     runtime: {
       sendMessage: async message => {
         if (message.type === "settings") return { ok: true, settings: current, hasApiKey: true };
-        if (message.type === "decision") {
+        if (message.type === "record-decision") {
           reports.push(message);
           return { ok: true };
         }
+        assert.equal(message.type, "request-decision");
+        assert.equal(message.source, "reddit");
         calls.push(message.post);
         return { ok: true, ...await classify(message.post) };
       },

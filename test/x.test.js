@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { normalizeSettings } from "../extension/core.js";
 import { createController } from "../extension/controller.js";
 
-const source = await readFile(new URL("../extension/twitter.js", import.meta.url), "utf8")
+const source = await readFile(new URL("../extension/x.js", import.meta.url), "utf8")
   + "\n" + await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 
 // Stable attributes from the supplied live HTML; no generated CSS classes.
@@ -40,7 +40,7 @@ function fixture(t, html, classify = async () => ({ probability: 0.9, tokens: 1 
     get: async () => structuredClone(state),
     set: async update => Object.assign(state, structuredClone(update))
   }, {
-    classifyPost: async (post, settings) => {
+    requestDecision: async (post, settings) => {
       calls.push({ post, settings });
       return classify(post);
     }
@@ -60,11 +60,11 @@ function fixture(t, html, classify = async () => ({ probability: 0.9, tokens: 1 
   };
 }
 
-test("Twitter uses original timestamp, visible text and emoji, not interface text or engagement", async t => {
+test("X uses original timestamp, visible text and emoji, not interface text or engagement", async t => {
   const f = fixture(t, tweet("2130323117708923363", '<a href="/grok">@grok</a> A question <img alt="🙂">'));
   await until(() => f.state.recentFlags?.length === 1);
   assert.deepEqual(f.calls[0].post, { text: "@grok A question 🙂", author: "Example", quotedText: "", quotedAuthor: "" });
-  assert.equal(f.calls[0].settings.platform, "twitter");
+  assert.equal(f.calls[0].settings.source, "x");
   assert.equal(f.state.recentFlags[0].id, "tw_2130323117708923363", "large tweet IDs remain strings");
   assert.equal(f.state.recentFlags[0].platform, "twitter");
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), true);
@@ -95,7 +95,7 @@ test("media-only and incomplete tweets fail open instead of borrowing a quote's 
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
 });
 
-test("Twitter infinite scroll, kept decisions and live tweet text changes are recorded", async t => {
+test("X infinite scroll, kept outcomes and live post text changes are recorded", async t => {
   const f = fixture(t, tweet(), async post => ({ probability: post.text === "Keep this" ? 0.1 : 0.9, tokens: 1 }));
   await until(() => f.state.recentFlags?.length === 1);
   f.document.body.insertAdjacentHTML("beforeend", tweet("102", "Keep this"));
@@ -110,7 +110,7 @@ test("Twitter infinite scroll, kept decisions and live tweet text changes are re
   assert.equal(f.calls.length, 2, "identical tweet data can reuse the shared cache");
 });
 
-test("recycled Twitter nodes restore visibility while stale decisions cannot hide their new tweet", async t => {
+test("recycled X nodes restore visibility while stale decisions cannot hide their new post", async t => {
   let resolve;
   const f = fixture(t, tweet(), post => post.text === "A new model!"
     ? new Promise(done => { resolve = done; }) : Promise.resolve({ probability: 0.1, tokens: 1 }));
@@ -126,7 +126,7 @@ test("recycled Twitter nodes restore visibility while stale decisions cannot hid
   assert.equal(article.classList.contains("venice-post--hidden"), false);
 });
 
-test("already-hidden Twitter nodes are restored when reused for an incomplete tweet", async t => {
+test("already-hidden X nodes are restored when reused for an incomplete post", async t => {
   const f = fixture(t, tweet());
   await until(() => f.document.querySelector(".venice-post--hidden"));
   const article = f.document.querySelector("article");
@@ -135,20 +135,20 @@ test("already-hidden Twitter nodes are restored when reused for an incomplete tw
   assert.equal(f.calls.length, 1, "a quoted timestamp cannot supply the recycled tweet's identity");
 });
 
-test("Twitter threshold changes reuse decisions and global disabling restores removed posts", async t => {
+test("X threshold changes reuse decisions and global disabling restores removed posts", async t => {
   const f = fixture(t, tweet());
   await until(() => f.state.recentFlags?.length === 1);
-  await f.settings({ twitterThreshold: 0.95 });
+  await f.settings({ xThreshold: 0.95 });
   await until(() => !f.document.querySelector(".venice-post--hidden"));
   await until(() => !f.state.recentFlags[0].flagged);
   assert.equal(f.calls.length, 1);
-  await f.settings({ twitterThreshold: 0.5 });
+  await f.settings({ xThreshold: 0.5 });
   await until(() => f.document.querySelector(".venice-post--hidden"));
   await f.settings({ enabled: false });
   await until(() => !f.document.querySelector(".venice-post--hidden"));
 });
 
-test("Twitter API failures keep posts visible without fake kept decisions or retry loops", async t => {
+test("X API failures leave posts visible without fake kept outcomes or retry loops", async t => {
   const f = fixture(t, tweet(), async () => { throw new Error("Synthetic failure"); });
   await until(() => f.calls.length === 1);
   f.document.body.append(f.document.createElement("div"));
@@ -158,7 +158,7 @@ test("Twitter API failures keep posts visible without fake kept decisions or ret
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
 });
 
-test("Twitter SPA navigation to an opened tweet restores it without another request", async t => {
+test("X SPA navigation to an opened post restores it without another request", async t => {
   const f = fixture(t, tweet());
   await until(() => f.document.querySelector(".venice-post--hidden"));
   f.dom.window.history.pushState(null, "", "/Example/status/101");

@@ -47,8 +47,8 @@ export async function listModels(apiKey = "", fetcher = fetch) {
   return availableModels(await request("/models?type=decision", apiKey, null, fetcher));
 }
 
-export async function classifyPost(post, settings, apiKey, fetcher = fetch) {
-  const response = await request("/decisions", apiKey, buildRequest(post, settings.model, settings.policy, settings.platform), fetcher);
+export async function requestDecision(post, settings, apiKey, fetcher = fetch) {
+  const response = await request("/decisions", apiKey, buildRequest(post, settings.model, settings.policy, settings.source), fetcher);
   return {
     probability: parseProbability(response),
     tokens: (Number(response.usage?.input_tokens) || 0) + (Number(response.usage?.output_tokens) || 0)
