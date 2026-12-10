@@ -30,7 +30,7 @@ as well. Reopening configuration focuses the existing tab. No local server is ne
 **Review** opens by default, with compact counters and expandable
 post rows. **Reddit** and **Twitter** each have their own policy, threshold and state example.
 **Settings** contains the enable toggle and Venice connection; advanced
-diagnostics and privacy details stay collapsed until needed. A sticky save bar
+diagnostics stay collapsed until needed. A sticky save bar
 appears only for unsaved changes. Switching tabs preserves edits; **Discard changes**
 restores saved settings. Review history clearing is under **More actions**.
 Settings use the [BTCPay toggle component](https://design.btcpayserver.org/components/toggle/)
