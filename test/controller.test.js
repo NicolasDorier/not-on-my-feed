@@ -41,7 +41,7 @@ test("inference runs concurrently without deduplicating misses or blocking setti
   const responses = await responsesPromise;
   assert.equal(f.state.usage.requests, 4);
   assert.equal(f.state.usage.tokens, 220);
-  assert.equal(Object.keys(f.state.cache).length, 3, "concurrent cache writes are merged");
+  assert.equal(Object.keys(f.state.decisionCache).length, 3, "concurrent cache writes are merged");
   assert.equal(responses[0].probability, 0.9);
   assert.equal(responses[1].probability, responses[0].probability);
   assert.equal(responses[3].probability, 0.9);
@@ -88,7 +88,7 @@ test("a request completing after midnight cannot overwrite the next day's usage"
   finish({ probability: 0.8, tokens: 100 });
   await first;
   assert.deepEqual(f.state.usage, { date: "2026-12-10", requests: 1, tokens: 55 });
-  assert.equal(Object.keys(f.state.cache).length, 2);
+  assert.equal(Object.keys(f.state.decisionCache).length, 2);
 });
 
 test("disabled, missing-key and missing-model settings cost nothing", async () => {
@@ -119,7 +119,7 @@ test("failed inference remains uncached and pauses all tabs without repeating ch
   assert.equal((await f.classify("B")).error, "Rate limited");
   assert.equal(calls, 1);
   assert.equal(f.state.usage.requests, 1);
-  assert.equal(f.state.cache, undefined);
+  assert.equal(f.state.decisionCache, undefined);
   now += 120001;
   await f.classify("A");
   assert.equal(calls, 2);
@@ -142,8 +142,8 @@ test("settings never expose the key, and content scripts cannot modify settings 
   assert.equal(publicSettings.hasApiKey, true);
   assert.equal(JSON.stringify(publicSettings).includes("private-key"), false);
   assert.equal(publicSettings.usage, undefined);
-  assert.equal(publicSettings.flagged, undefined);
-  assert.equal(publicSettings.recentFlags, undefined);
+  assert.equal(publicSettings.stats, undefined);
+  assert.equal(publicSettings.reviewHistory, undefined);
   for (const type of ["save", "models", "clear-cache", "clear-history", "stats"]) await assert.rejects(f.handle({ type }));
   const settings = (await f.handle({ type: "settings" }, true)).settings;
   await f.handle({ type: "save", settings, apiKey: "" }, true);
@@ -183,9 +183,9 @@ test("policy tests use draft settings even when filtering is disabled, bypass ca
     const received = [];
     const f = fixture({
       settings: { enabled: false, model: "saved-model", policy: "Saved Reddit policy", xPolicy: "Saved X policy" },
-      cache: { [key]: 0.1 },
-      recentFlags: [{ id: "t3_previous", date: "2026-12-09", title: "Previous post", flagged: true }],
-      flagStats: { date: "2026-12-09", today: { all: 1 }, total: { all: 3 }, seen: { t3_previous: true }, scannedSeen: { t3_previous: true } }
+      decisionCache: { [key]: 0.1 },
+      reviewHistory: [{ id: "t3_previous", source: "reddit", date: "2026-12-09", title: "Previous post", outcome: "flagged" }],
+      reviewStats: { date: "2026-12-09", flaggedPostIds: { t3_previous: true }, scannedPostIds: { t3_previous: true } }
     }, { requestDecision: async (post, settings, apiKey) => {
       received.push({ post, settings, apiKey });
       return { probability: 0.9, tokens: 55 };
@@ -241,15 +241,15 @@ test("a failed policy test shares the feed cooldown and can be retried after it 
   now += 120001;
   assert.equal((await f.handle(message, true)).probability, 0.8);
   assert.equal(f.state.usage.requests, 2);
-  assert.equal(f.state.cache, undefined);
+  assert.equal(f.state.decisionCache, undefined);
 });
 
 test("cache evicts old results rather than growing past its storage bound", async () => {
-  const cache = Object.fromEntries(Array.from({ length: 3000 }, (_, index) => [`entry${index}`, 0]));
-  const f = fixture({ cache });
+  const decisionCache = Object.fromEntries(Array.from({ length: 3000 }, (_, index) => [`entry${index}`, 0]));
+  const f = fixture({ decisionCache });
   await f.classify("new");
-  assert.equal(Object.keys(f.state.cache).length, 3000);
-  assert.equal(f.state.cache.entry0, undefined);
+  assert.equal(Object.keys(f.state.decisionCache).length, 3000);
+  assert.equal(f.state.decisionCache.entry0, undefined);
   assert.equal((await f.classify("new")).probability, 0.9);
   assert.equal(f.calls(), 1);
 });
@@ -261,42 +261,25 @@ test("flag statistics deduplicate across concurrent tabs, cache clears and worke
     report("t3_a"), report("t3_a"),
     report("t3_b"), report("t3_c")
   ].map(message => f.handle(message)));
-  const summary = (await f.handle({ type: "stats" }, true)).flagged;
-  assert.deepEqual(summary.today, { all: 3 });
-  assert.deepEqual(summary.total, summary.today);
-  assert.equal(summary.seen, undefined, "deduplication IDs stay private");
+  const summary = (await f.handle({ type: "stats" }, true)).stats;
+  assert.deepEqual(summary, { date: "2026-12-09", flaggedToday: 3, scannedToday: 3 });
   await f.handle({ type: "clear-cache" }, true);
   const restarted = createController(f.storage, {}, () => new Date(2026, 11, 9, 15).getTime());
   await restarted(report("t3_a"));
-  assert.equal((await restarted({ type: "settings" }, true)).flagged.today.all, 3);
+  assert.equal((await restarted({ type: "settings" }, true)).stats.flaggedToday, 3);
   assert.equal(f.calls(), 0, "counting does not call the model");
-});
-
-test("today's flags reset at local midnight while all-time flags persist", async () => {
-  let now = new Date(2026, 11, 9, 23, 59).getTime();
-  const f = fixture({}, {}, () => now);
-  const report = { type: "record-decision", id: "t3_a", subreddit: "accelerate", probability: 0.9 };
-  await f.handle(report);
-  now = new Date(2026, 11, 10, 0, 1).getTime();
-  let summary = (await f.handle({ type: "stats" }, true)).flagged;
-  assert.equal(summary.today.all, 0);
-  assert.equal(summary.total.all, 1);
-  await f.handle(report);
-  summary = (await f.handle({ type: "stats" }, true)).flagged;
-  assert.equal(summary.today.all, 1);
-  assert.equal(summary.total.all, 2, "the same post can count on another day");
 });
 
 test("invalid post IDs and disabled filtering do not affect statistics", async () => {
   const f = fixture();
   for (const report of [
     { id: "invalid" },
-    { id: "tw_123", source: "reddit" },
+    { id: "x_123", source: "reddit" },
     { id: "t3_a", source: "x" }
   ]) assert.equal((await f.handle({ type: "record-decision", probability: 0.9, ...report })).skipped, true);
   await f.handle({ type: "save", settings: { enabled: false } }, true);
   assert.equal((await f.handle({ type: "record-decision", id: "t3_b", probability: 0.9 })).skipped, true);
-  assert.equal((await f.handle({ type: "stats" }, true)).flagged.total.all, 0);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 0);
 });
 
 test("review history records bounded text, model context and valid probabilities once per post per day", async () => {
@@ -307,7 +290,7 @@ test("review history records bounded text, model context and valid probabilities
     voteScore: 12
   };
   await Promise.all([f.handle(report), f.handle(report)]);
-  const history = (await f.handle({ type: "stats" }, true)).recentFlags;
+  const history = (await f.handle({ type: "stats" }, true)).reviewHistory;
   assert.equal(history.length, 1);
   assert.equal(history[0].title.length, 300);
   assert.equal(history[0].body.length, 500);
@@ -316,7 +299,7 @@ test("review history records bounded text, model context and valid probabilities
   assert.equal(history[0].policy, DEFAULT_POLICY);
   assert.equal(history[0].model, "test");
   assert.equal(history[0].threshold, 0.5);
-  assert.equal(history[0].flagged, true);
+  assert.equal(history[0].outcome, "flagged");
   assert.equal(f.calls(), 0, "review logging never calls Venice");
 });
 
@@ -326,81 +309,83 @@ test("review includes kept decisions, deduplicates reloads and updates changed o
   const report = { type: "record-decision", id: "t3_a", title: "Post A", subreddit: "accelerate", probability: 0.5 };
   await f.handle(report);
   let result = await f.handle({ type: "stats" }, true);
-  assert.equal(result.recentFlags[0].flagged, false, "equal to threshold stays visible");
-  assert.equal(result.flagged.total.all, 0);
+  assert.equal(result.reviewHistory[0].outcome, "kept", "equal to threshold stays visible");
+  assert.equal(result.stats.flaggedToday, 0);
   now += 1000;
   await f.handle(report);
-  assert.deepEqual((await f.handle({ type: "stats" }, true)).recentFlags, result.recentFlags, "reload does not change history or timestamp");
+  assert.deepEqual((await f.handle({ type: "stats" }, true)).reviewHistory, result.reviewHistory, "reload does not change history or timestamp");
   await f.handle({ ...report, id: "t3_b", title: "Post B" });
   await f.handle({ ...report, probability: 0.9 });
   result = await f.handle({ type: "stats" }, true);
-  assert.equal(result.recentFlags.length, 2);
-  assert.equal(result.recentFlags[0].id, "t3_a");
-  assert.equal(result.recentFlags[0].flagged, true);
-  assert.equal(result.flagged.total.all, 1);
+  assert.equal(result.reviewHistory.length, 2);
+  assert.equal(result.reviewHistory[0].id, "t3_a");
+  assert.equal(result.reviewHistory[0].outcome, "flagged");
+  assert.equal(result.stats.flaggedToday, 1);
   await f.handle(report);
   await f.handle({ ...report, probability: 0.9 });
-  assert.equal((await f.handle({ type: "stats" }, true)).flagged.total.all, 1);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 1);
   assert.equal(f.calls(), 0, "activity logging never calls Venice");
   for (const probability of [null, NaN, -1, 2]) {
     assert.equal((await f.handle({ ...report, probability })).skipped, true);
   }
 });
 
-test("review history retains only the latest 100 entries without discarding lifetime counts", async () => {
+test("review history retains only the latest 100 entries without limiting daily counts", async () => {
   const f = fixture();
   for (let index = 0; index < 102; index += 1) {
     await f.handle({ type: "record-decision", id: `t3_${index}`, subreddit: "accelerate", title: `Post ${index}`, probability: 1, voteScore: 0 });
   }
   const result = await f.handle({ type: "settings" }, true);
-  assert.equal(result.recentFlags.length, 100);
-  assert.equal(result.recentFlags[0].title, "Post 101");
-  assert.equal(result.recentFlags.at(-1).title, "Post 2");
-  assert.equal(result.recentFlags[0].probability, 1);
-  assert.equal(result.recentFlags[0].policy, DEFAULT_POLICY);
-  assert.equal(result.recentFlags[0].model, "test");
-  assert.equal(result.flagged.total.all, 102);
-  assert.equal(result.flagged.scannedToday, 102, "scan counts are not limited by retained history");
+  assert.equal(result.reviewHistory.length, 100);
+  assert.equal(result.reviewHistory[0].title, "Post 101");
+  assert.equal(result.reviewHistory.at(-1).title, "Post 2");
+  assert.equal(result.reviewHistory[0].probability, 1);
+  assert.equal(result.reviewHistory[0].policy, DEFAULT_POLICY);
+  assert.equal(result.reviewHistory[0].model, "test");
+  assert.equal(result.stats.flaggedToday, 102);
+  assert.equal(result.stats.scannedToday, 102, "scan counts are not limited by retained history");
 });
 
 test("scanned today includes kept and flagged posts once across sites, repeats and local midnight", async () => {
   let now = new Date(2026, 11, 9, 23, 59).getTime();
   const f = fixture({}, {}, () => now);
   const kept = { type: "record-decision", id: "t3_a", title: "Kept", probability: 0.1 };
-  const flag = { ...kept, source: "x", id: "tw_123", title: "Flagged", probability: 0.9 };
+  const flag = { ...kept, source: "x", id: "x_123", title: "Flagged", probability: 0.9 };
   await Promise.all([kept, kept, flag, flag].map(message => f.handle(message)));
-  let stats = (await f.handle({ type: "stats" }, true)).flagged;
+  let stats = (await f.handle({ type: "stats" }, true)).stats;
   assert.equal(stats.scannedToday, 2);
-  assert.equal(stats.today.all, 1);
+  assert.equal(stats.flaggedToday, 1);
   await f.handle({ ...kept, probability: 0.9 });
-  stats = (await f.handle({ type: "stats" }, true)).flagged;
+  stats = (await f.handle({ type: "stats" }, true)).stats;
   assert.equal(stats.scannedToday, 2, "a changed decision does not scan a new post");
-  assert.equal(stats.today.all, 2);
+  assert.equal(stats.flaggedToday, 2);
   await f.handle({ type: "clear-history" }, true);
   await f.handle(kept);
-  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 2);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.scannedToday, 2);
   now = new Date(2026, 11, 10, 0, 1).getTime();
-  stats = (await f.handle({ type: "stats" }, true)).flagged;
+  stats = (await f.handle({ type: "stats" }, true)).stats;
   assert.equal(stats.scannedToday, 0);
-  assert.equal(stats.today.all, 0);
+  assert.equal(stats.flaggedToday, 0);
   await f.handle(kept);
-  assert.equal((await f.handle({ type: "stats" }, true)).flagged.scannedToday, 1);
-  assert.equal((await f.handle({ type: "stats" }, true)).flagged.today.all, 0);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.scannedToday, 1);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 0);
+  await f.handle(flag);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 1, "a previously flagged post can count again on a new day");
 });
 
-test("clearing review history preserves counters, deduplication and classification cache", async () => {
+test("clearing review history preserves counters, deduplication and the decision cache", async () => {
   const f = fixture();
   const report = { type: "record-decision", id: "t3_a", title: "Post A", subreddit: "accelerate", probability: 0.9 };
   await f.classify("A");
   await f.handle(report);
   await f.handle({ type: "clear-history" }, true);
-  assert.deepEqual((await f.handle({ type: "stats" }, true)).recentFlags, []);
+  assert.deepEqual((await f.handle({ type: "stats" }, true)).reviewHistory, []);
   assert.equal((await f.classify("A")).probability, 0.9);
   assert.equal(f.calls(), 1, "cache is untouched");
   await f.handle(report);
   const result = await f.handle({ type: "stats" }, true);
-  assert.equal(result.recentFlags.length, 1, "a revisited post can enter the cleared review list");
-  assert.equal(result.flagged.total.all, 1, "review logging never recounts an existing daily flag");
+  assert.equal(result.reviewHistory.length, 1, "a revisited post can enter the cleared review list");
+  assert.equal(result.stats.flaggedToday, 1, "review logging never recounts an existing daily flag");
 });
 
 test("zero probability is cached, not mistaken for a cache miss", async () => {
@@ -424,7 +409,7 @@ test("changing votes reclassifies a post, while the same vote score reuses the s
   assert.deepEqual(votes, [0, 1, null]);
 });
 
-test("X uses independent policy and threshold while sharing cache and lifetime statistics", async () => {
+test("X uses independent policy and threshold while sharing the decision cache and daily statistics", async () => {
   const received = [];
   const f = fixture({ settings: { model: "test", policy: "Reddit policy", xPolicy: "X policy", xThreshold: 0.95 } }, {
     requestDecision: async (post, settings) => {
@@ -436,17 +421,17 @@ test("X uses independent policy and threshold while sharing cache and lifetime s
   await Promise.all([f.classify("Reddit post"), f.handle(x), f.handle(x)]);
   assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "X policy", "X policy"]);
   assert.equal(f.state.usage.requests, 3);
-  const report = { type: "record-decision", source: "x", id: "tw_123", title: "A post", post: x.post, probability: 0.9 };
+  const report = { type: "record-decision", source: "x", id: "x_123", title: "A post", post: x.post, probability: 0.9 };
   await f.handle(report);
-  assert.equal(f.state.recentFlags[0].flagged, false, "X threshold overrides Reddit threshold");
-  assert.equal(f.state.recentFlags[0].policy, "X policy");
+  assert.equal(f.state.reviewHistory[0].outcome, "kept", "X threshold overrides Reddit threshold");
+  assert.equal(f.state.reviewHistory[0].policy, "X policy");
   await f.handle({ type: "save", settings: { ...f.state.settings, xThreshold: 0.5 } }, true);
   await f.handle(x);
   assert.equal(received.length, 3, "threshold changes reuse cached X probabilities");
   await f.handle(report);
   await f.handle({ type: "record-decision", id: "t3_123", title: "Reddit post", probability: 0.9 });
-  assert.equal(f.state.flagStats.total.all, 2, "platform-qualified IDs cannot collide");
-  assert.equal(f.state.recentFlags.length, 2);
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 2, "source-qualified IDs cannot collide");
+  assert.equal(f.state.reviewHistory.length, 2);
   assert.equal((await f.handle({ ...report, id: "t3_123" })).skipped, true);
   await f.handle({ type: "save", settings: { ...f.state.settings, enabled: false } }, true);
   assert.equal((await f.handle(x)).skipped, true, "global toggle also disables X");

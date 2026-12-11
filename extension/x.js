@@ -41,14 +41,14 @@
       if (!state.text && !state.quotedText) return null;
       return {
         element: article,
-        id: `tw_${status[2]}`,
+        id: `x_${status[2]}`,
         state,
         title: text(state.text || state.quotedText, 300)
       };
     },
     opened(post) {
       const status = location.pathname.match(/\/status\/([0-9]+)(?:\/|$)/);
-      return status?.[1] === post.id.slice(3);
+      return status?.[1] === post.id.slice(2);
     }
   };
 })();

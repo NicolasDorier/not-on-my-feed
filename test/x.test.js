@@ -53,6 +53,7 @@ function fixture(t, html, classify = async () => ({ probability: 0.9, tokens: 1 
   dom.window.eval(source);
   return {
     dom, state, calls, document: dom.window.document,
+    stats: async () => (await handle({ type: "stats" }, true)).stats,
     settings: async update => {
       await handle({ type: "save", settings: { ...state.settings, ...update } }, true);
       onMessage({ type: "settings-changed" });
@@ -62,27 +63,27 @@ function fixture(t, html, classify = async () => ({ probability: 0.9, tokens: 1 
 
 test("X uses original timestamp, visible text and emoji, not interface text or engagement", async t => {
   const f = fixture(t, tweet("2130323117708923363", '<a href="/grok">@grok</a> A question <img alt="🙂">'));
-  await until(() => f.state.recentFlags?.length === 1);
+  await until(() => f.state.reviewHistory?.length === 1);
   assert.deepEqual(f.calls[0].post, { text: "@grok A question 🙂", author: "Example", quotedText: "", quotedAuthor: "" });
   assert.equal(f.calls[0].settings.source, "x");
-  assert.equal(f.state.recentFlags[0].id, "tw_2130323117708923363", "large tweet IDs remain strings");
-  assert.equal(f.state.recentFlags[0].platform, "twitter");
+  assert.equal(f.state.reviewHistory[0].id, "x_2130323117708923363", "large post IDs remain strings");
+  assert.equal(f.state.reviewHistory[0].source, "x");
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), true);
 });
 
 test("quote text is separate from the author's stance and the quote ID is not the outer ID", async t => {
   const f = fixture(t, tweet("101", "I disagree.", quote));
-  await until(() => f.state.recentFlags?.length === 1);
+  await until(() => f.state.reviewHistory?.length === 1);
   assert.deepEqual(f.calls[0].post, { text: "I disagree.", author: "Example", quotedText: "Quoted text", quotedAuthor: "Quoted" });
-  assert.equal(f.state.recentFlags[0].id, "tw_101");
-  assert.equal(f.state.recentFlags[0].quotedText, "Quoted text");
+  assert.equal(f.state.reviewHistory[0].id, "x_101");
+  assert.equal(f.state.reviewHistory[0].quotedText, "Quoted text");
 });
 
 test("reposts use the original tweet; deliberately opened tweets stay visible", async t => {
   const f = fixture(t, '<div data-testid="socialContext">Someone reposted</div>' + tweet("101") + tweet("102"), undefined, "/Example/status/101");
-  await until(() => f.state.recentFlags?.length === 1);
+  await until(() => f.state.reviewHistory?.length === 1);
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), false);
-  assert.equal(f.state.recentFlags[0].id, "tw_102");
+  assert.equal(f.state.reviewHistory[0].id, "x_102");
   assert.equal(f.calls.length, 1);
 });
 
@@ -97,16 +98,16 @@ test("media-only and incomplete tweets fail open instead of borrowing a quote's 
 
 test("X infinite scroll, kept outcomes and live post text changes are recorded", async t => {
   const f = fixture(t, tweet(), async post => ({ probability: post.text === "Keep this" ? 0.1 : 0.9, tokens: 1 }));
-  await until(() => f.state.recentFlags?.length === 1);
+  await until(() => f.state.reviewHistory?.length === 1);
   f.document.body.insertAdjacentHTML("beforeend", tweet("102", "Keep this"));
-  await until(() => f.state.recentFlags?.length === 2);
-  assert.equal(f.state.recentFlags[0].flagged, false);
-  assert.equal(f.state.flagStats.total.all, 1);
+  await until(() => f.state.reviewHistory?.length === 2);
+  assert.equal(f.state.reviewHistory[0].outcome, "kept");
+  assert.equal((await f.stats()).flaggedToday, 1);
   const first = f.document.querySelector("article");
   first.querySelector('[data-testid="tweetText"]').firstChild.data = "Keep this";
   await until(() => !first.classList.contains("venice-post--hidden"));
-  await until(() => f.state.recentFlags[0].id === "tw_101" && !f.state.recentFlags[0].flagged);
-  assert.equal(f.state.flagStats.total.all, 1);
+  await until(() => f.state.reviewHistory[0].id === "x_101" && f.state.reviewHistory[0].outcome === "kept");
+  assert.equal((await f.stats()).flaggedToday, 1);
   assert.equal(f.calls.length, 2, "identical tweet data can reuse the shared cache");
 });
 
@@ -120,9 +121,9 @@ test("recycled X nodes restore visibility while stale decisions cannot hide thei
   replacement.innerHTML = tweet("102", "Different tweet");
   article.innerHTML = replacement.querySelector("article").innerHTML;
   resolve({ probability: 1, tokens: 1 });
-  await until(() => f.state.recentFlags?.length === 1);
-  assert.equal(f.state.recentFlags[0].id, "tw_102");
-  assert.equal(f.state.recentFlags[0].flagged, false);
+  await until(() => f.state.reviewHistory?.length === 1);
+  assert.equal(f.state.reviewHistory[0].id, "x_102");
+  assert.equal(f.state.reviewHistory[0].outcome, "kept");
   assert.equal(article.classList.contains("venice-post--hidden"), false);
 });
 
@@ -137,10 +138,10 @@ test("already-hidden X nodes are restored when reused for an incomplete post", a
 
 test("X threshold changes reuse decisions and global disabling restores removed posts", async t => {
   const f = fixture(t, tweet());
-  await until(() => f.state.recentFlags?.length === 1);
+  await until(() => f.state.reviewHistory?.length === 1);
   await f.settings({ xThreshold: 0.95 });
   await until(() => !f.document.querySelector(".venice-post--hidden"));
-  await until(() => !f.state.recentFlags[0].flagged);
+  await until(() => f.state.reviewHistory[0].outcome === "kept");
   assert.equal(f.calls.length, 1);
   await f.settings({ xThreshold: 0.5 });
   await until(() => f.document.querySelector(".venice-post--hidden"));
@@ -154,7 +155,7 @@ test("X API failures leave posts visible without fake kept outcomes or retry loo
   f.document.body.append(f.document.createElement("div"));
   await new Promise(resolve => setTimeout(resolve, 500));
   assert.equal(f.calls.length, 1);
-  assert.equal(f.state.recentFlags, undefined);
+  assert.equal(f.state.reviewHistory, undefined);
   assert.equal(f.document.querySelector(".venice-post--hidden"), null);
 });
 

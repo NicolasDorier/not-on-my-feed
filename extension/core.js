@@ -1,4 +1,4 @@
-const PROMPT_VERSION = 5;
+const PROMPT_VERSION = 6;
 export const DEFAULT_POLICY = `Should state.post be flagged?
 
 Flag it if any of these apply:
@@ -91,9 +91,10 @@ export function parseProbability(response) {
 
 export async function cacheKey(post, model, policy, source = "reddit") {
   source = normalizeSource(source);
-  // Keep this persisted format stable to avoid unnecessary paid re-evaluation.
-  const input = JSON.stringify([PROMPT_VERSION, model, normalizePolicy(policy),
-    normalizePost(post, source), ...(source === "x" ? ["twitter"] : [])]);
+  const input = JSON.stringify({
+    version: PROMPT_VERSION, source, model,
+    policy: normalizePolicy(policy), post: normalizePost(post, source)
+  });
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
 }

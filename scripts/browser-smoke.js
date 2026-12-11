@@ -413,9 +413,9 @@ try {
 
   await options.emulateMedia({ reducedMotion: "reduce" });
   await worker.evaluate(async () => {
-    await chrome.storage.local.set({ recentFlags: [{
-      id: "t3_reduced", date: "2026-12-09", flaggedAt: Date.now(),
-      title: "Reduced motion arrival", voteScore: 0, flagged: true, probability: 0.9,
+    await chrome.storage.local.set({ reviewHistory: [{
+      id: "t3_reduced", source: "reddit", date: "2026-12-09", reviewedAt: Date.now(),
+      title: "Reduced motion arrival", voteScore: 0, outcome: "flagged", probability: 0.9,
       model: "jev-latest", threshold: 0.5, policy: "Test policy"
     }] });
   });
@@ -423,7 +423,7 @@ try {
   assert.equal(await options.locator(".settings__history").evaluate(element => element.getAnimations({ subtree: true }).length), 0, "reduced motion disables arrival animations");
 
   // Exercise the dialog through the real worker with drafts only; no feed settings are saved.
-  const feedState = () => worker.evaluate(() => chrome.storage.local.get(["settings", "apiKey", "cache", "recentFlags", "flagStats"]));
+  const feedState = () => worker.evaluate(() => chrome.storage.local.get(["settings", "apiKey", "decisionCache", "reviewHistory", "reviewStats"]));
   const beforePreview = await feedState();
   const callsBeforePreview = await worker.evaluate(() => globalThis.testCalls.length);
   await options.getByRole("tab", { name: "Settings", exact: true }).click();

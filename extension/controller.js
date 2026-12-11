@@ -1,8 +1,6 @@
 import { cacheKey, clean, localDate, normalizePost, normalizeSettings, normalizeSource } from "./core.js";
 import { requestDecision, listModels } from "./venice.js";
 
-const emptyCounts = () => ({ all: 0 });
-
 // Serialize storage operations only; Venice requests run concurrently.
 export function createController(storage, api = { requestDecision, listModels }, now = () => Date.now()) {
   let queue = Promise.resolve();
@@ -23,61 +21,52 @@ export function createController(storage, api = { requestDecision, listModels },
       : settings;
     const day = localDate(new Date(now()));
     const usage = saved.usage?.date === day ? saved.usage : { date: day, requests: 0, tokens: 0 };
-    const stats = saved.flagStats?.date === day ? saved.flagStats : {
-      date: day, today: emptyCounts(), total: saved.flagStats?.total || emptyCounts(), seen: {}, scannedSeen: {}
+    const reviewStats = saved.reviewStats?.date === day ? saved.reviewStats : {
+      date: day, flaggedPostIds: {}, scannedPostIds: {}
     };
-    const reviewHistory = Array.isArray(saved.recentFlags) ? saved.recentFlags : [];
-    stats.scannedSeen ||= {};
-    const flagged = {
-      date: day, today: stats.today, total: stats.total,
-      scannedToday: Math.max(stats.today.all, Object.keys(stats.scannedSeen).length)
+    const reviewHistory = saved.reviewHistory || [];
+    const stats = {
+      date: day, flaggedToday: Object.keys(reviewStats.flaggedPostIds).length,
+      scannedToday: Object.keys(reviewStats.scannedPostIds).length
     };
     if (message.type === "settings") {
-      return { settings, hasApiKey: Boolean(saved.apiKey), ...(trusted ? { flagged, recentFlags: reviewHistory, usage, lastError: saved.lastError || "", cacheSize: Object.keys(saved.cache || {}).length } : {}) };
+      return { settings, hasApiKey: Boolean(saved.apiKey), ...(trusted ? { stats, reviewHistory, usage, lastError: saved.lastError || "", decisionCacheSize: Object.keys(saved.decisionCache || {}).length } : {}) };
     }
-    if (message.type === "stats" && trusted) return { flagged, recentFlags: reviewHistory };
+    if (message.type === "stats" && trusted) return { stats, reviewHistory };
     if (message.type === "clear-history" && trusted) {
-      await storage.set({ recentFlags: [], flagStats: stats });
+      await storage.set({ reviewHistory: [] });
       return {};
     }
     if (type === "record-decision") {
       const id = String(message.id || "").toLowerCase();
-      if (!filtering.enabled || !(source === "x" ? /^tw_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
+      if (!filtering.enabled || !(source === "x" ? /^x_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
       const validProbability = typeof message.probability === "number" && Number.isFinite(message.probability) && message.probability >= 0 && message.probability <= 1;
       if (!validProbability) return { skipped: true };
       const isFlagged = message.probability > filtering.threshold;
       const update = {};
-      if (!Object.hasOwn(stats.scannedSeen, id)) {
-        stats.scannedSeen[id] = true;
-        update.flagStats = stats;
+      if (!Object.hasOwn(reviewStats.scannedPostIds, id)) {
+        reviewStats.scannedPostIds[id] = true;
+        update.reviewStats = reviewStats;
       }
-      if (isFlagged && !Object.hasOwn(stats.seen, id)) {
-        stats.seen[id] = true;
-        for (const counts of [stats.today, stats.total]) {
-          counts.all += 1;
-        }
-        update.flagStats = stats;
+      if (isFlagged && !Object.hasOwn(reviewStats.flaggedPostIds, id)) {
+        reviewStats.flaggedPostIds[id] = true;
+        update.reviewStats = reviewStats;
       }
       const title = clean(message.title, 300);
       const previous = reviewHistory.find(entry => entry.id === id && entry.date === day);
       if (title) {
         const entry = {
-          id, date: day, flaggedAt: now(), title,
-          body: clean(message.body, 500),
-          ...(source === "x" ? {
-            platform: "twitter", ...normalizePost(message.post, source)
-          } : {}),
-          subreddit: clean(message.subreddit, 100).toLowerCase().replace(/[^a-z0-9_]/g, ""),
+          ...normalizePost(source === "x" ? message.post : message, source),
+          id, source, date: day, reviewedAt: now(), title,
           probability: message.probability,
-          voteScore: typeof message.voteScore === "number" && Number.isFinite(message.voteScore) ? message.voteScore : null,
-          flagged: isFlagged,
+          outcome: isFlagged ? "flagged" : "kept",
           model: settings.model,
           threshold: filtering.threshold,
           policy: filtering.policy
         };
         // Keep one daily row per post; changed decisions or outcomes move to the top.
-        const unchanged = previous && ["title", "body", "subreddit", "probability", "voteScore", "flagged", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
-        if (!unchanged) update.recentFlags = [entry, ...reviewHistory.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
+        const unchanged = previous && ["source", "title", "body", "subreddit", "probability", "voteScore", "outcome", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
+        if (!unchanged) update.reviewHistory = [entry, ...reviewHistory.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
       }
       if (Object.keys(update).length) await storage.set(update);
       return {};
@@ -94,7 +83,7 @@ export function createController(storage, api = { requestDecision, listModels },
       return async () => ({ models: await api.listModels(key) });
     }
     if (message.type === "clear-cache" && trusted) {
-      await storage.set({ cache: {} });
+      await storage.set({ decisionCache: {} });
       return {};
     }
     const preview = type === "test-policy" && trusted;
@@ -123,8 +112,8 @@ export function createController(storage, api = { requestDecision, listModels },
       return { skipped: true };
     }
     const key = preview ? null : await cacheKey(post, settings.model, filtering.policy, source);
-    const cache = saved.cache || {};
-    if (!preview && Object.hasOwn(cache, key)) return { probability: cache[key] };
+    const decisionCache = saved.decisionCache || {};
+    if (!preview && Object.hasOwn(decisionCache, key)) return { probability: decisionCache[key] };
     if (saved.cooldownUntil > now()) return { error: saved.lastError, retryAt: saved.cooldownUntil };
     usage.requests += 1;
     await storage.set({ usage, lastError: "", cooldownUntil: 0 });
@@ -136,11 +125,11 @@ export function createController(storage, api = { requestDecision, listModels },
           const latest = await storage.get(null);
           const update = {};
           if (!preview) {
-            const cache = latest.cache || {};
-            cache[key] = result.probability;
-            const keys = Object.keys(cache);
-            for (const old of keys.slice(0, Math.max(0, keys.length - 3000))) delete cache[old];
-            update.cache = cache;
+            const decisionCache = latest.decisionCache || {};
+            decisionCache[key] = result.probability;
+            const keys = Object.keys(decisionCache);
+            for (const old of keys.slice(0, Math.max(0, keys.length - 3000))) delete decisionCache[old];
+            update.decisionCache = decisionCache;
           }
           if (latest.usage?.date === day) {
             update.usage = { ...latest.usage, tokens: latest.usage.tokens + result.tokens };

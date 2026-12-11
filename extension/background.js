@@ -25,9 +25,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !["settings", "apiKey", "cache"].some(key => key in changes)) return;
+  if (area !== "local" || !["settings", "apiKey", "decisionCache"].some(key => key in changes)) return;
   // Cache writes happen after every inference; only broadcast explicit cache clears.
-  if (!changes.settings && !changes.apiKey && Object.keys(changes.cache?.newValue || {}).length) return;
+  if (!changes.settings && !changes.apiKey && Object.keys(changes.decisionCache?.newValue || {}).length) return;
   chrome.tabs.query({}).then(tabs => {
     for (const tab of tabs) {
       if (tab.id !== undefined) chrome.tabs.sendMessage(tab.id, { type: "settings-changed" }).catch(() => {});

@@ -88,10 +88,10 @@ function showModels() {
   select.value = selectedModel;
 }
 
-function showStats(flagged) {
-  document.querySelector(".settings__flagged-today").textContent = flagged.today.all.toLocaleString();
-  document.querySelector(".settings__scanned-today").textContent = flagged.scannedToday.toLocaleString();
-  const rate = flagged.scannedToday ? flagged.today.all / flagged.scannedToday * 100 : 0;
+function showStats(stats) {
+  document.querySelector(".settings__flagged-today").textContent = stats.flaggedToday.toLocaleString();
+  document.querySelector(".settings__scanned-today").textContent = stats.scannedToday.toLocaleString();
+  const rate = stats.scannedToday ? stats.flaggedToday / stats.scannedToday * 100 : 0;
   document.querySelector(".settings__flag-rate").textContent = `${rate.toLocaleString(undefined, { maximumFractionDigits: 1 })}%`;
 }
 
@@ -113,7 +113,7 @@ function showHistory(entries) {
     fragment.append(empty);
   }
   for (const entry of entries) {
-    const isX = entry.platform === "twitter";
+    const isX = entry.source === "x";
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
@@ -142,7 +142,7 @@ function showHistory(entries) {
     link.className = "settings__review-link";
     // Construct links locally from worker-validated IDs, never from page URLs.
     link.href = isX
-      ? `https://x.com/i/status/${encodeURIComponent(entry.id.replace(/^tw_/, ""))}`
+      ? `https://x.com/i/status/${encodeURIComponent(entry.id.replace(/^x_/, ""))}`
       : `https://www.reddit.com/comments/${encodeURIComponent(entry.id.replace(/^t3_/, ""))}/`;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -160,7 +160,7 @@ function showHistory(entries) {
     probability.className = "settings__review-probability";
     probability.textContent = percent(entry.probability);
     const outcome = document.createElement("span");
-    const isFlagged = entry.flagged !== false;
+    const isFlagged = entry.outcome === "flagged";
     outcome.className = `settings__review-outcome settings__review-outcome--${isFlagged ? "flagged" : "kept"}`;
     outcome.textContent = isFlagged ? "Flagged" : "Kept";
     summary.append(heading, outcome, probability);
@@ -168,7 +168,7 @@ function showHistory(entries) {
     meta.className = "settings__review-meta";
     meta.textContent = [
       isX ? `X${entry.author ? ` · @${entry.author}` : ""}` : entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
-      new Date(entry.flaggedAt).toLocaleString(),
+      new Date(entry.reviewedAt).toLocaleString(),
       isFlagged ? "Removed" : "Kept visible",
       `${entry.model} · threshold ${percent(entry.threshold)}`
     ].filter(Boolean).join(" · ");
@@ -366,10 +366,10 @@ async function load() {
   selectedModel = result.settings.model;
   showModels();
   document.querySelector(".settings__key-status").textContent = result.hasApiKey ? "Key saved. Leave blank to keep it." : "No key saved. Use a dedicated inference key.";
-  document.querySelector(".settings__usage").textContent = `Today: ${result.usage.requests} requests · ${result.usage.tokens.toLocaleString()} reported tokens · ${result.cacheSize} cached posts`;
+  document.querySelector(".settings__usage").textContent = `Today: ${result.usage.requests} requests · ${result.usage.tokens.toLocaleString()} reported tokens · ${result.decisionCacheSize} cached posts`;
   document.querySelector(".settings__last-error").textContent = result.lastError;
-  showStats(result.flagged);
-  showHistory(result.recentFlags);
+  showStats(result.stats);
+  showHistory(result.reviewHistory);
   savedForm = formSnapshot();
   updateDirty();
   for (const test of policyTests.values()) test.update();
@@ -464,13 +464,13 @@ void run(load);
 async function refreshStats() {
   try {
     const result = await send({ type: "stats" });
-    showStats(result.flagged);
-    showHistory(result.recentFlags);
+    showStats(result.stats);
+    showHistory(result.reviewHistory);
   }
   catch { /* Keep the last known counts if the extension is being reloaded. */ }
 }
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && (changes.flagStats || changes.recentFlags)) void refreshStats();
+  if (area === "local" && (changes.reviewStats || changes.reviewHistory)) void refreshStats();
   if (area === "local" && changes.apiKey) {
     void send({ type: "settings" }).then(showSetupWarning).catch(() => {});
   }
