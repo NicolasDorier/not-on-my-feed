@@ -32,18 +32,25 @@ try {
       if (url !== "https://api.venice.ai/api/v1/decisions") throw new Error("Unexpected network request");
       const body = JSON.parse(options.body);
       globalThis.testCalls.push(body);
+      if (globalThis.pauseDecision) await globalThis.pauseDecision;
       return Response.json({
         answers: { flagged: { type: "noul", noul: body.state.post.title === "A synthetic kept post" || body.state.post.text === "A kept tweet" ? 0.1 : 0.95 } },
         usage: { input_tokens: 100, output_tokens: 11 }
       });
     };
   });
-  // Upgrading from the initial version must not keep offering a saved chat model.
-  await worker.evaluate(() => chrome.storage.local.set({ settings: { model: "legacy-chat-model" } }));
+  // Refreshing must drop a saved model that is no longer offered.
+  await worker.evaluate(() => chrome.storage.local.set({ settings: { model: "unavailable-model" } }));
 
   const errors = [];
   // Chromium reuses the fresh profile's initial blank tab for its options page.
   const options = context.pages()[0];
+  // Set up existing scenarios; the slider's actual keyboard interaction is exercised below.
+  const setThreshold = (name, value) => options.locator(`[name="${name}"]`).evaluate((input, value) => {
+    input.value = String(value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, value);
   options.on("pageerror", error => errors.push(error.message));
   await worker.evaluate(() => chrome.runtime.openOptionsPage());
   await options.waitForURL(`chrome-extension://${id}/options.html`);
@@ -78,7 +85,7 @@ try {
   await options.getByRole("button", { name: "Refresh models" }).click();
   await options.getByText("Models refreshed. Choose one and save.").waitFor();
   assert.equal(await options.getByLabel("Decision model", { exact: true }).inputValue(), "");
-  assert.equal(await options.getByRole("option", { name: /legacy-chat-model/ }).count(), 0);
+  assert.equal(await options.getByRole("option", { name: /unavailable-model/ }).count(), 0);
   const customPolicy = "Flag synthetic test posts. Keep other posts.";
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   await options.getByLabel("Filtering policy", { exact: true }).fill(customPolicy);
@@ -116,7 +123,7 @@ try {
   assert.equal(await enabledToggle.isChecked(), true);
   assert.equal(await options.locator(".settings__actions").isVisible(), false);
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
-  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("75");
+  await setThreshold("threshold", 75);
   assert.equal(await options.locator(".settings__actions").isVisible(), true);
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   assert.equal(await options.locator(".settings__actions").isVisible(), true, "both editable tabs share the save bar");
@@ -124,17 +131,18 @@ try {
   assert.equal(await options.locator(".settings__actions").isVisible(), false, "Review stays free of editing controls");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "75", "tab switching preserves edits");
-  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("50");
+  await setThreshold("threshold", 50);
   assert.equal(await options.locator(".settings__actions").isVisible(), false, "reverting an edit clears dirty state");
-  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("76");
+  await setThreshold("threshold", 76);
   await options.getByRole("button", { name: "Discard changes", exact: true }).click();
   await options.getByText("Unsaved changes discarded.", { exact: true }).waitFor();
   assert.equal(await options.getByLabel("Filtering threshold (%)", { exact: true }).inputValue(), "50");
+  assert.equal(await options.locator('output[for="threshold"]').textContent(), "50%", "discard also restores the slider readout");
 
   const xPolicy = "Flag synthetic negative posts. Keep other posts.";
   await options.getByRole("tab", { name: "X", exact: true }).click();
   await options.getByLabel("X policy", { exact: true }).fill(xPolicy);
-  await options.getByLabel("X threshold (%)", { exact: true }).fill("65");
+  await setThreshold("xThreshold", 65);
   await options.getByRole("tab", { name: "Settings", exact: true }).click();
   await options.getByRole("button", { name: "Save settings" }).click();
   await options.getByText("Saved. Open feed tabs update automatically.").waitFor();
@@ -144,6 +152,7 @@ try {
   assert.equal(await options.getByRole("tab", { name: "X", exact: true }).getAttribute("aria-selected"), "true");
   await options.waitForFunction(policy => document.querySelector('[name="xPolicy"]').value === policy, xPolicy);
   assert.equal(await options.getByLabel("X threshold (%)", { exact: true }).inputValue(), "65");
+  assert.equal(await options.locator('output[for="x-threshold"]').textContent(), "65%", "the readout follows the saved threshold on reload");
   assert.equal(await options.getByLabel("Filtering policy", { exact: true }).inputValue(), customPolicy, "X settings do not overwrite Reddit policy");
   await options.getByLabel("X policy", { exact: true }).fill("Unsaved X policy");
   await options.getByRole("button", { name: "Discard changes", exact: true }).click();
@@ -166,7 +175,7 @@ try {
   await options.setViewportSize({ width: 1280, height: 900 });
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "0");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
-  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("77");
+  await setThreshold("threshold", 77);
   await options.getByLabel("Filtering policy", { exact: true }).fill("Unsaved policy edit");
   await options.getByRole("tab", { name: "Review", exact: true }).click();
 
@@ -272,6 +281,12 @@ try {
   assert.equal(await options.locator(".settings__flagged-today").textContent(), "2", "kept decisions do not inflate flag counters");
   assert.equal(await options.locator(".settings__scanned-today").textContent(), "3", "kept decisions count as scanned");
   assert.equal(await options.locator(".settings__flag-rate").textContent(), "66.7%");
+  await kept.locator(".settings__review-summary").press("Space");
+  await kept.getByRole("button", { name: "Try current policy", exact: true }).click();
+  const reviewDialog = options.getByRole("dialog", { name: "Test Reddit policy", exact: true });
+  assert.equal(JSON.parse(await reviewDialog.getByLabel("State (JSON)", { exact: true }).inputValue()).post.title, "A synthetic kept post", "Review opens the dialog with the selected captured post data");
+  await reviewDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await options.getByRole("tab", { name: "Review", exact: true }).click();
   await reddit.reload();
   await options.waitForFunction(() => document.querySelectorAll(".settings__review-item").length === 3);
   assert.equal(await worker.evaluate(() => globalThis.testCalls.length), 3, "reload uses cache and retains kept history");
@@ -305,7 +320,7 @@ try {
   assert.equal(await options.locator(".settings__review-item").count(), 3, "both outcomes survive options reload");
   assert.equal(await options.locator(".settings__history").evaluate(element => element.getAnimations({ subtree: true }).length), 0, "saved history does not animate on page load");
   await options.getByRole("tab", { name: "Reddit", exact: true }).click();
-  await options.getByLabel("Filtering threshold (%)", { exact: true }).fill("88");
+  await setThreshold("threshold", 88);
   await options.getByRole("tab", { name: "Review", exact: true }).click();
   await options.getByText("More actions", { exact: true }).click();
   await options.getByRole("button", { name: "Clear review history", exact: true }).click();
@@ -400,27 +415,84 @@ try {
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ recentFlags: [{
       id: "t3_reduced", date: "2026-12-09", flaggedAt: Date.now(),
-      title: "Reduced motion arrival", voteScore: 0, mode: "remove", probability: 0.9,
+      title: "Reduced motion arrival", voteScore: 0, flagged: true, probability: 0.9,
       model: "jev-latest", threshold: 0.5, policy: "Test policy"
     }] });
   });
   await options.getByRole("link", { name: "Reduced motion arrival", exact: true }).waitFor();
   assert.equal(await options.locator(".settings__history").evaluate(element => element.getAnimations({ subtree: true }).length), 0, "reduced motion disables arrival animations");
 
-  await worker.evaluate(async () => {
-    await chrome.storage.local.set({ recentFlags: [{
-      id: "t3_legacy", date: "2026-12-09", flaggedAt: Date.now(), kind: "antis",
-      title: "An older review entry", probability: 0.9, threshold: 0.7,
-      scores: { doom: 0.2, antis: 0.9 }, model: "jev-latest", mode: "tag"
-    }] });
+  // Exercise the dialog through the real worker with drafts only; no feed settings are saved.
+  const feedState = () => worker.evaluate(() => chrome.storage.local.get(["settings", "apiKey", "cache", "recentFlags", "flagStats"]));
+  const beforePreview = await feedState();
+  const callsBeforePreview = await worker.evaluate(() => globalThis.testCalls.length);
+  await options.getByRole("tab", { name: "Settings", exact: true }).click();
+  await options.getByLabel("Venice API key", { exact: true }).fill("draft-test-key");
+  await options.getByRole("tab", { name: "Reddit", exact: true }).click();
+  const draftPolicy = "Flag posts advertising a subscription.";
+  await options.getByLabel("Filtering policy", { exact: true }).fill(draftPolicy);
+  const slider = options.getByRole("slider", { name: "Filtering threshold (%)", exact: true });
+  await slider.press("End");
+  for (let i = 0; i < 5; i++) await slider.press("ArrowLeft");
+  assert.equal(await options.locator('output[for="threshold"]').textContent(), "95%", "keyboard changes update the readout");
+  const opener = options.getByRole("button", { name: "Test this policy", exact: true });
+  await opener.click();
+  const dialog = options.getByRole("dialog", { name: "Test Reddit policy", exact: true });
+  const stateInput = dialog.getByLabel("State (JSON)", { exact: true });
+  await stateInput.fill("{");
+  await dialog.getByRole("button", { name: "Test policy", exact: true }).click();
+  await dialog.getByText(/Invalid JSON/).waitFor();
+  assert.equal(await worker.evaluate(() => globalThis.testCalls.length), callsBeforePreview, "invalid JSON must not spend credits");
+  const draftState = JSON.stringify({ post: { title: "A dialog preview", body: "Try our subscription." } }, null, 2);
+  await stateInput.fill(draftState);
+  await dialog.getByRole("button", { name: "Test policy", exact: true }).click();
+  await dialog.locator(".settings__review-outcome").getByText("Kept", { exact: true }).waitFor();
+  const previewRequest = await worker.evaluate(() => globalThis.testCalls.at(-1));
+  assert.equal(previewRequest.state.post.title, "A dialog preview");
+  assert.ok(previewRequest.questions.flagged.instructions.includes(draftPolicy), "testing uses the unsaved policy");
+  assert.equal(await dialog.locator(".settings__test-probability").textContent(), "95%");
+  await options.keyboard.press("Escape");
+  assert.equal(await opener.evaluate(element => element === document.activeElement), true, "Escape returns focus to the opener");
+  await opener.click();
+  assert.equal(await stateInput.inputValue(), draftState, "closing the dialog preserves edited state");
+  assert.equal(await dialog.locator(".settings__review-outcome").textContent(), "Kept", "equality with the threshold is kept, including after reopening");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await slider.press("ArrowLeft");
+  await opener.click();
+  assert.equal(await dialog.locator(".settings__review-outcome").textContent(), "Flagged", "a changed threshold recomputes the outcome on reopening");
+  assert.equal(await worker.evaluate(() => globalThis.testCalls.length), callsBeforePreview + 1, "reopening and threshold changes do not make paid requests");
+
+  // Closing and editing while a request is pending must not surface an obsolete result.
+  await worker.evaluate(() => {
+    globalThis.pauseDecision = new Promise(resolve => { globalThis.resumeDecision = resolve; });
   });
-  const legacyReview = options.locator(".settings__review-item");
-  await options.getByRole("link", { name: "An older review entry", exact: true }).waitFor();
-  await legacyReview.locator(".settings__review-summary").press("Space");
-  assert.match(await legacyReview.locator(".settings__review-meta").textContent(), /Previous policy/);
-  assert.equal(await legacyReview.locator(".settings__review-probability").textContent(), "90%");
+  await dialog.getByRole("button", { name: "Test policy", exact: true }).click();
+  await dialog.getByRole("button", { name: "Testing…", exact: true }).waitFor();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await options.getByLabel("Filtering policy", { exact: true }).fill("Keep subscription announcements.");
+  await opener.click();
+  await worker.evaluate(() => globalThis.resumeDecision());
+  await dialog.getByText(/changed.*again/).waitFor();
+  assert.equal(await dialog.locator(".settings__test-result").isVisible(), false, "a response for an earlier draft must not appear as the current result");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+
+  await options.getByRole("tab", { name: "X", exact: true }).click();
+  const draftXPolicy = "Keep questions about new projects.";
+  await options.getByLabel("X policy", { exact: true }).fill(draftXPolicy);
+  await options.getByRole("slider", { name: "X threshold (%)", exact: true }).press("End");
+  await options.getByRole("button", { name: "Test this policy", exact: true }).click();
+  const xDialog = options.getByRole("dialog", { name: "Test X policy", exact: true });
+  await xDialog.getByLabel("State (JSON)", { exact: true }).fill(JSON.stringify({ post: { text: "A preview for X", author: "Example" } }));
+  await xDialog.getByRole("button", { name: "Test policy", exact: true }).click();
+  await xDialog.locator(".settings__test-result").waitFor();
+  const xPreviewRequest = await worker.evaluate(() => globalThis.testCalls.at(-1));
+  assert.equal(xPreviewRequest.state.post.text, "A preview for X");
+  assert.equal(await xDialog.locator(".settings__test-probability").textContent(), "95%");
+  assert.equal(await xDialog.locator(".settings__review-outcome").textContent(), "Kept", "X uses its own 100% threshold, not Reddit's 94%");
+  assert.ok(xPreviewRequest.questions.flagged.instructions.includes(draftXPolicy), "the X dialog uses the X draft, not the Reddit policy");
+  assert.deepEqual(await feedState(), beforePreview, "dialog tests and unsaved slider changes leave settings, key, cache, Review and counters untouched");
   assert.deepEqual(errors, []);
-  console.log("Browser smoke passed: configuration tab, saved settings, responsive themes, bundled fonts, model discovery, Reddit and X filtering, cache, live settings, key isolation.");
+  console.log("Browser smoke passed: settings and sliders, policy dialogs, responsive themes, Reddit and X filtering, cache, live settings, key isolation.");
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

@@ -13,7 +13,7 @@ without a placeholder. The default threshold is **50%**; increase it to hide
 fewer posts. Probabilities are not guarantees, and Jev does not provide written
 reasoning.
 
-The example above each policy editor shows what the model receives:
+The example state in the **Test this policy** dialog shows what the model receives:
 
 - **Reddit:** title, visible body preview, subreddit and vote score.
 - **X:** post text, author handle and any captured quoted text/author.
@@ -23,6 +23,17 @@ Only captured text is evaluated—not images, videos or linked articles.
 A missing body preview does not mean the original post has no body.
 The decision model applies subreddit restrictions in your policy; those posts
 still require decisions.
+
+## Try a policy before saving
+
+Under **Reddit** or **X**, click **Test this policy** to open a dialog and evaluate
+an editable JSON state with your current, possibly unsaved policy. You can also
+open it with captured post data using **Try current policy** on an expanded
+Review row. Closing the dialog keeps your test state and result.
+
+The result shows the flag probability and outcome using the source tab's threshold.
+Each run uses Venice credits, but does not change Review, counters or the
+decision cache. Save settings only when you want your edits applied to your feed.
 
 ## Review decisions
 

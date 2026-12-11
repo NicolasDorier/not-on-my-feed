@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, DEFAULT_X_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
+import { availableModels, buildRequest, cacheKey, DEFAULT_POLICY, normalizePost, normalizeSettings, parseProbability } from "../extension/core.js";
 import { requestDecision, listModels } from "../extension/venice.js";
 
 const decision = probability => ({
@@ -13,7 +13,10 @@ test("settings clamp the filtering threshold and normalize the policy", () => {
   assert.equal(settings.threshold, 1);
   assert.equal(normalizeSettings({ threshold: -1 }).threshold, 0);
   assert.equal(normalizeSettings().threshold, 0.5);
-  assert.equal(normalizeSettings({ threshold: 0.7, hideDoom: true, hideAntis: true }).threshold, 0.7, "saved thresholds survive upgrades");
+  assert.equal(normalizeSettings({ threshold: 0.7 }).threshold, 0.7);
+  assert.equal(normalizeSettings({ xThreshold: 0 }).xThreshold, 0);
+  assert.equal(normalizeSettings({ xThreshold: 5 }).xThreshold, 1);
+  assert.equal(normalizeSettings({ xPolicy: "  X policy  " }).xPolicy, "X policy");
   assert.equal(normalizeSettings({ policy: " \n " }).policy, DEFAULT_POLICY);
   assert.equal(normalizeSettings({ policy: "x".repeat(11000) }).policy.length, 10000);
 });
@@ -42,30 +45,11 @@ test("X requests normalize their own fields without carrying Reddit scores or in
   });
   assert.deepEqual(Object.keys(request.questions), ["flagged"]);
   assert.equal(request.questions.flagged.type, "noul");
-  const migrated = normalizeSettings({ policy: "Existing Reddit policy", threshold: 0.8 });
-  assert.equal(migrated.policy, "Existing Reddit policy");
-  assert.equal(migrated.threshold, 0.8);
-  assert.equal(migrated.xPolicy, DEFAULT_X_POLICY);
-  assert.equal(migrated.xThreshold, 0.5);
-  assert.equal(normalizeSettings({ xThreshold: 5 }).xThreshold, 1);
-  assert.equal(normalizeSettings({ xPolicy: "  X policy  " }).xPolicy, "X policy");
-});
-
-test("X settings preserve older saved policies and thresholds without overriding newer edits", () => {
-  const legacy = { twitterPolicy: "Keep research. Flag advertisements.", twitterThreshold: 0.73 };
-  const migrated = normalizeSettings(legacy);
-  assert.equal(migrated.xPolicy, legacy.twitterPolicy);
-  assert.equal(migrated.xThreshold, 0.73);
-  assert.deepEqual(normalizeSettings(migrated), migrated, "canonical saves preserve migrated preferences");
-  const edited = normalizeSettings({ ...legacy, xPolicy: "Flag politics.", xThreshold: 0 });
-  assert.equal(edited.xPolicy, "Flag politics.");
-  assert.equal(edited.xThreshold, 0, "a zero threshold is an intentional edit");
 });
 
 test("X cache follows text, quoted context and authors but ignores likes and thresholds", async () => {
   const post = { text: "A post", author: "Example", quotedText: "Quote", quotedAuthor: "Other" };
   const key = await cacheKey(post, "test", "Policy", "x");
-  assert.equal(key, await cacheKey(post, "test", "Policy", "twitter"), "old source names reuse the same decisions");
   for (const change of [{ text: "Different" }, { author: "Other" }, { quotedText: "Another quote" }, { quotedAuthor: "Someone" }]) {
     assert.notEqual(key, await cacheKey({ ...post, ...change }, "test", "Policy", "x"));
   }
@@ -80,7 +64,7 @@ test("incomplete, wrong-type or out-of-range decision answers never hide a post"
     assert.throws(() => parseProbability(decision(probability)));
   }
   assert.throws(() => parseProbability({ answers: { flagged: { type: "choice", noul: 0.9 } } }));
-  assert.throws(() => parseProbability({ answers: { doom: { type: "noul", noul: 1 }, antis: { type: "noul", noul: 1 } } }), "old category answers are not accepted");
+  assert.throws(() => parseProbability({ answers: { unrelated: { type: "noul", noul: 1 } } }));
   assert.throws(() => parseProbability({ choices: [{ message: { content: '{"flagged":1}' } }] }), "chat output isn't accepted as a decision");
 });
 

@@ -16,8 +16,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) source = "x";
     }
   } catch { /* Only extension pages and supported content scripts are accepted. */ }
-  // Legacy message names remain accepted for content scripts in older open tabs.
-  if (!trusted && (!source || !["settings", "request-decision", "record-decision", "classify", "flagged", "decision"].includes(message?.type))) return false;
+  if (!trusted && (!source || !["settings", "request-decision", "record-decision"].includes(message?.type))) return false;
   ready.then(() => handle(trusted ? message : { ...message, source }, trusted)).then(
     result => sendResponse({ ok: true, ...result }),
     error => sendResponse({ ok: false, error: error.message || "Could not process the request." })

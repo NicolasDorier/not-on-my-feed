@@ -6,6 +6,7 @@ const source = new URL("../extension/", import.meta.url);
 const destination = new URL("../dist/chromium/", import.meta.url);
 const manifest = JSON.parse(await readFile(new URL("manifest.json", source)));
 const archive = new URL(`../dist/not-on-my-feed-${manifest.version}.zip`, import.meta.url);
+await rm(destination, { recursive: true, force: true });
 await mkdir(destination, { recursive: true });
 // Explicit list prevents accidentally packaging tests, dependencies or secrets.
 const files = [
@@ -13,8 +14,6 @@ const files = [
   "reddit.js", "x.js", "content.js", "content.css", "options.html", "options.js", "options.css", "vendor", "icons"
 ];
 for (const file of files) await cp(new URL(file, source), new URL(file, destination), { recursive: true });
-// Remove files from the previous popup-based build, without touching other output.
-for (const file of ["popup.html", "popup.js", "popup.css", "twitter.js"]) await rm(new URL(file, destination), { force: true });
 // Recreate rather than update the archive so removed files cannot survive a rebuild.
 await rm(archive, { force: true });
 execFileSync("zip", ["-q", "-r", fileURLToPath(archive), ...files], {

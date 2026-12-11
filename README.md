@@ -32,7 +32,7 @@ It uses [Venice AI](https://venice.ai/) decision models, including Jev, with
 4. Click the extension’s toolbar icon, open **Settings**, and enter a
    [Venice inference key](https://venice.ai/settings/api).
 5. Click **Refresh models**, choose a decision model, and **Save settings**.
-6. Edit your rules in **Reddit** and **X**, save, then reload your feed tabs.
+6. Edit your rules in **Reddit** and **X**, then save. Open feed tabs update automatically.
 
 The included policy filters AI/Bitcoin doom, exaggerated claims, US politics,
 commercial advertisements and mainstream-media posts. Replace it with your own preferences.

@@ -63,44 +63,46 @@
     <form class="settings__form" novalidate>
       <div id="reddit-panel" role="tabpanel" aria-labelledby="reddit-tab" hidden>
         <section class="settings__panel" aria-labelledby="rules-heading">
-          <h2 id="rules-heading">Feed filtering</h2>
+          <div class="settings__section-heading">
+            <h2 id="rules-heading">Feed filtering</h2>
+            <button class="settings__test-open settings__button--secondary" type="button" aria-haspopup="dialog" aria-controls="reddit-test-dialog">Test this policy</button>
+          </div>
           <section class="settings__state-reference" aria-labelledby="state-heading">
             <h3 id="state-heading">Post data sent to the decision model</h3>
             <p>One post per request, available as <code>state.post</code>.</p>
-            <pre class="settings__state-example"><code>{
-  "post": {
-    "title": "New AI research breakthrough",
-    "body": "Visible text preview from the feed.",
-    "subreddit": "accelerate",
-    "voteScore": 12
-  }
-}</code></pre>
           </section>
           <label class="settings__field"><span>Filtering policy</span><textarea name="policy" rows="9" maxlength="10000" required></textarea></label>
           <p class="settings__hint">Describe what to flag, what to keep and which subreddits to target.</p>
-          <label class="settings__field"><span>Filtering threshold (%)</span><input type="number" name="threshold" min="0" max="100" step="1" required></label>
-          <p class="settings__hint">Posts are removed when their flag probability exceeds this threshold. Higher values hide fewer posts.</p>
+          <div class="settings__field">
+            <label for="threshold">Filtering threshold (%)</label>
+            <div class="settings__slider">
+              <input type="range" id="threshold" name="threshold" min="0" max="100" step="1" value="50" aria-describedby="threshold-hint">
+              <output for="threshold" aria-live="off">50%</output>
+            </div>
+          </div>
+          <p id="threshold-hint" class="settings__hint">Posts are removed when their flag probability exceeds this threshold. Higher values hide fewer posts.</p>
         </section>
       </div>
       <div id="x-panel" role="tabpanel" aria-labelledby="x-tab" hidden>
         <section class="settings__panel" aria-labelledby="x-heading">
-          <h2 id="x-heading">X filtering</h2>
+          <div class="settings__section-heading">
+            <h2 id="x-heading">X filtering</h2>
+            <button class="settings__test-open settings__button--secondary" type="button" aria-haspopup="dialog" aria-controls="x-test-dialog">Test this policy</button>
+          </div>
           <section class="settings__state-reference" aria-labelledby="x-state-heading">
             <h3 id="x-state-heading">Post data sent to the decision model</h3>
             <p>One post per request, available as <code>state.post</code>.</p>
-            <pre class="settings__state-example"><code>{
-  "post": {
-    "text": "A new model just shipped!",
-    "author": "example",
-    "quotedText": "",
-    "quotedAuthor": ""
-  }
-}</code></pre>
           </section>
           <label class="settings__field"><span>X policy</span><textarea name="xPolicy" rows="9" maxlength="10000" required></textarea></label>
           <p class="settings__hint">Describe what to flag and what to keep. Reposts use the original tweet.</p>
-          <label class="settings__field"><span>X threshold (%)</span><input type="number" name="xThreshold" min="0" max="100" step="1" required></label>
-          <p class="settings__hint">Higher values hide fewer posts. Posts you deliberately open stay visible.</p>
+          <div class="settings__field">
+            <label for="x-threshold">X threshold (%)</label>
+            <div class="settings__slider">
+              <input type="range" id="x-threshold" name="xThreshold" min="0" max="100" step="1" value="50" aria-describedby="x-threshold-hint">
+              <output for="x-threshold" aria-live="off">50%</output>
+            </div>
+          </div>
+          <p id="x-threshold-hint" class="settings__hint">Higher values hide fewer posts. Posts you deliberately open stay visible.</p>
         </section>
       </div>
       <div id="settings-panel" role="tabpanel" aria-labelledby="settings-tab" hidden>
@@ -136,6 +138,46 @@
         </div>
       </div>
     </form>
+    <dialog id="reddit-test-dialog" class="settings__test-dialog settings__policy-test" data-source="reddit" aria-labelledby="reddit-test-heading">
+      <div class="settings__section-heading">
+        <h2 id="reddit-test-heading">Test Reddit policy</h2>
+        <button class="settings__test-close settings__button--secondary" type="button">Close</button>
+      </div>
+      <div class="settings__test-content"></div>
+    </dialog>
+    <dialog id="x-test-dialog" class="settings__test-dialog settings__policy-test" data-source="x" aria-labelledby="x-test-heading">
+      <div class="settings__section-heading">
+        <h2 id="x-test-heading">Test X policy</h2>
+        <button class="settings__test-close settings__button--secondary" type="button">Close</button>
+      </div>
+      <div class="settings__test-content"></div>
+    </dialog>
+    <template id="policy-test-template">
+      <div class="settings__test-state-heading">
+        <label class="settings__field settings__test-state-label">State (JSON)</label>
+        <button class="settings__test-example settings__button--secondary" type="button">Use example</button>
+      </div>
+      <textarea class="settings__test-state" rows="10" maxlength="30000" spellcheck="false" autocapitalize="off" autofocus></textarea>
+      <div class="settings__row">
+        <button class="settings__test-run" type="button">Test policy</button>
+      </div>
+      <p class="settings__test-status" role="status" aria-live="polite"></p>
+      <div class="settings__test-result" hidden>
+        <div class="settings__test-outcome-row" role="status" aria-live="polite">
+          <span class="settings__review-outcome"></span>
+          <span><strong class="settings__test-probability"></strong> flag probability</span>
+        </div>
+        <div class="settings__test-meter" aria-hidden="true">
+          <div class="settings__test-meter-fill"></div>
+          <span class="settings__test-meter-threshold"></span>
+        </div>
+        <p class="settings__test-comparison"></p>
+        <details class="settings__test-sent">
+          <summary>State sent to the model</summary>
+          <pre class="settings__state-example"></pre>
+        </details>
+      </div>
+    </template>
   </main>
 </body>
 </html>

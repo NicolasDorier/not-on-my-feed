@@ -160,8 +160,8 @@ test("in-flight decisions cannot hide posts after filtering is disabled", async 
   assert.equal(f.reports.length, 0, "stale decisions are not reported");
 });
 
-test("legacy tag mode cannot keep a flagged post visible, and removals are recorded for review", async t => {
-  const f = fixture(t, modern(), { mode: "tag" }, async () => ({ probability: 0.95 }));
+test("flagged posts are removed and their captured data is recorded for review once", async t => {
+  const f = fixture(t, modern(), {}, async () => ({ probability: 0.95 }));
   await until(() => f.reports.length === 1);
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), true);
   assert.equal(f.document.querySelector("button"), null);

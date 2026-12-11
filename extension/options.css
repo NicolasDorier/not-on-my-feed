@@ -1,7 +1,6 @@
 @import url("vendor/btcpay-tokens.css");
 @import url("vendor/btcpay-toggle.css");
 
-/* Match Quiet Hours without making any external font requests. */
 @font-face {
   font-family: "Open Sans";
   font-style: normal;
@@ -40,17 +39,8 @@ body {
 .settings h1 { font-size: var(--btcpay-font-size-xl); margin: var(--btcpay-space-s) 0; }
 .settings h2 { font-size: var(--btcpay-font-size-l); margin: 0 0 var(--btcpay-space-m); }
 .settings p { margin: var(--btcpay-space-s) 0; }
-.settings__header p, .settings__hint, .settings__privacy { color: var(--qh-text-muted); }
-.settings__hint, .settings__privacy { font-size: var(--btcpay-font-size-s); }
-.settings__badge {
-  display: inline-flex;
-  padding: .5em .75em;
-  border-radius: var(--btcpay-border-radius);
-  font-size: var(--btcpay-font-size-s);
-  font-weight: var(--btcpay-font-weight-semibold);
-  line-height: 1;
-  background: var(--btcpay-body-border-light);
-}
+.settings__header p, .settings__hint { color: var(--qh-text-muted); }
+.settings__hint { font-size: var(--btcpay-font-size-s); }
 .settings__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--btcpay-space-m); }
 .settings__stat { display: flex; flex-direction: column; gap: var(--btcpay-space-s); }
 .settings__stat span { color: var(--qh-text-muted); }
@@ -83,6 +73,7 @@ body {
 .settings__review-body { white-space: pre-wrap; }
 .settings__review-policy { margin: var(--btcpay-space-m) 0 var(--btcpay-space-m) 24px; font-size: var(--btcpay-font-size-s); color: var(--qh-text-muted); }
 .settings__review-policy p { white-space: pre-wrap; }
+.settings__review-test { margin: var(--btcpay-space-m) 0 var(--btcpay-space-m) 24px; font-size: var(--btcpay-font-size-s); }
 .settings__review-meta, .settings__review-scores, .settings__history-empty { color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); }
 .settings__panel {
   margin: var(--btcpay-space-l) 0;
@@ -94,7 +85,6 @@ body {
 .settings__field { display: flex; flex-direction: column; gap: var(--btcpay-space-s); margin: var(--btcpay-space-m) 0; font-weight: var(--btcpay-font-weight-semibold); color: var(--btcpay-form-text-label); min-width: 0; }
 .settings__check { display: flex; align-items: center; gap: .75em; margin: var(--btcpay-space-m) 0; cursor: pointer; }
 .settings__row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--btcpay-space-m); }
-.settings__grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--btcpay-space-m); }
 .settings input:not([type="checkbox"]), .settings textarea, .settings select, .settings button {
   font: inherit;
   border-radius: var(--btcpay-border-radius);
@@ -116,6 +106,10 @@ body {
 .settings input:not([type="checkbox"]):focus, .settings textarea:focus, .settings select:focus { border-color: var(--btcpay-primary); outline: 0; box-shadow: 0 0 0 1px var(--btcpay-primary) inset; }
 .settings .btcpay-toggle { margin: 0; }
 .settings .btcpay-toggle:focus-visible { outline: 2px solid var(--btcpay-primary); outline-offset: 3px; }
+.settings__slider { display: flex; align-items: center; gap: var(--btcpay-space-m); }
+.settings .settings__slider input { flex: 1; width: 0; min-height: 28px; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; accent-color: var(--btcpay-primary); cursor: pointer; }
+.settings .settings__slider input:focus-visible { outline: 2px solid var(--btcpay-primary); outline-offset: 3px; }
+.settings__slider output { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .settings button {
   display: inline-flex;
   align-items: center;
@@ -143,16 +137,33 @@ body {
 .settings__last-error { color: var(--btcpay-danger); overflow-wrap: anywhere; }
 .settings__setup-warning { padding: var(--btcpay-space-m); border: 1px solid var(--btcpay-danger); border-radius: var(--btcpay-border-radius); background: var(--btcpay-danger-dim-bg); color: var(--btcpay-danger-dim-text); }
 .settings .settings__setup-warning a { color: inherit; font-weight: var(--btcpay-font-weight-semibold); }
-.settings__privacy { padding-bottom: var(--btcpay-space-l); }
 .settings__tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--btcpay-body-border-medium); }
 .settings button.settings__tab { background: transparent; border: 0; border-radius: 0; color: var(--qh-text-muted); border-bottom: 3px solid transparent; padding: 12px 20px; gap: 8px; }
 .settings__tab-icon { width: 18px; height: 18px; flex: none; }
 .settings button.settings__tab[aria-selected="true"] { color: var(--btcpay-primary-accent); border-bottom-color: var(--btcpay-primary); }
-.settings__learn-more { margin-top: var(--btcpay-space-m); font-size: var(--btcpay-font-size-s); color: var(--qh-text-muted); }
 .settings__state-reference { font-size: var(--btcpay-font-size-s); color: var(--qh-text-muted); }
 .settings__state-reference h3 { font-size: var(--btcpay-font-size-m); color: var(--btcpay-body-text); margin: 0; }
 .settings__state-reference code { font-family: var(--btcpay-font-family-monospace); overflow-wrap: anywhere; }
 .settings__state-example { padding: var(--btcpay-space-m); border-radius: var(--btcpay-border-radius); background: var(--btcpay-body-border-light); white-space: pre-wrap; overflow-wrap: anywhere; }
+.settings__test-dialog { width: min(720px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: var(--btcpay-space-l); overflow: auto; border: 1px solid var(--btcpay-body-border-medium); border-radius: var(--btcpay-border-radius-l); background: var(--btcpay-bg-tile); color: var(--btcpay-body-text); box-shadow: 0 16px 64px #0004; }
+.settings__test-dialog::backdrop { background: #0008; }
+body:has(.settings__test-dialog[open]) { overflow: hidden; }
+.settings__test-state-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--btcpay-space-m); margin: var(--btcpay-space-m) 0 var(--btcpay-space-s); }
+.settings__test-state-heading .settings__field { margin: 0; }
+.settings__test-state-heading button { padding: .25rem .75rem; font-size: var(--btcpay-font-size-s); }
+.settings textarea.settings__test-state { font: var(--btcpay-font-size-s)/1.6 var(--btcpay-font-family-monospace); tab-size: 2; }
+.settings__test-content > .settings__row { margin-top: var(--btcpay-space-m); }
+.settings__test-status { color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); overflow-wrap: anywhere; }
+.settings__test-status--error { color: var(--btcpay-danger); }
+.settings__test-status:empty { display: none; }
+.settings__test-result { margin-top: var(--btcpay-space-l); padding: var(--btcpay-space-m); border: 1px solid var(--btcpay-body-border-medium); border-radius: var(--btcpay-border-radius); }
+.settings__test-outcome-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--btcpay-space-m); }
+.settings__test-probability { font-size: var(--btcpay-font-size-l); font-variant-numeric: tabular-nums; }
+.settings__test-meter { position: relative; height: 8px; margin: var(--btcpay-space-m) 0; background: var(--btcpay-body-border-light); border-radius: 4px; }
+.settings__test-meter-fill { height: 100%; border-radius: inherit; background: var(--btcpay-primary); }
+.settings__test-meter-threshold { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--btcpay-body-text); transform: translateX(-1px); }
+.settings__test-comparison, .settings__test-sent { font-size: var(--btcpay-font-size-s); }
+.settings__test-sent { margin-top: var(--btcpay-space-m); }
 .settings summary { cursor: pointer; }
 .settings summary:focus-visible { outline: 2px solid var(--btcpay-primary); outline-offset: 4px; }
 .settings__diagnostics > summary { font-weight: var(--btcpay-font-weight-semibold); }
@@ -168,10 +179,10 @@ body {
   .settings__panel { padding: var(--btcpay-space-m); }
   .settings__tabs { gap: 0; }
   .settings button.settings__tab { padding: 12px 6px; gap: 4px; font-size: 13px; }
-  .settings__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .settings__review-summary { gap: 8px; }
   .settings__actions .settings__row { gap: 8px; }
   .settings__actions button { padding: .5rem .75rem; }
+  .settings__test-dialog { padding: var(--btcpay-space-m); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }

@@ -1,3 +1,5 @@
+import { normalizePost } from "./core.js";
+
 const form = document.querySelector(".settings__form");
 const field = name => form.elements.namedItem(name);
 const status = document.querySelector(".settings__status");
@@ -9,6 +11,7 @@ let historyLoaded = false;
 const expandedHistory = new Set();
 let savedForm = "";
 let hasSavedApiKey = false;
+const policyTests = new Map();
 
 const formSnapshot = () => JSON.stringify([...new FormData(form)]);
 function updateDirty() {
@@ -37,9 +40,7 @@ tabs.forEach((tab, index) => {
     tabs[next].focus();
   });
 });
-// Keep old bookmarks to the X settings tab working.
-const initialHash = location.hash === "#twitter" ? "#x" : location.hash;
-selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === initialHash) || tabs[0]);
+selectTab(tabs.find(tab => `#${tab.id.replace(/-tab$/, "")}` === location.hash) || tabs[0]);
 document.querySelector(".settings__configure-key").addEventListener("click", event => {
   event.preventDefault();
   selectTab(document.getElementById("settings-tab"));
@@ -49,10 +50,22 @@ form.addEventListener("input", updateDirty);
 form.addEventListener("change", updateDirty);
 field("apiKey").addEventListener("input", updateModelVisibility);
 
+function updateThresholds() {
+  for (const slider of form.querySelectorAll(".settings__slider input")) {
+    const value = `${slider.value}%`;
+    slider.nextElementSibling.value = value;
+    slider.setAttribute("aria-valuetext", value);
+  }
+}
+for (const slider of form.querySelectorAll(".settings__slider input")) {
+  slider.addEventListener("input", updateThresholds);
+}
+
 function updateModelVisibility() {
   const available = hasSavedApiKey || Boolean(field("apiKey").value.trim());
   document.querySelector(".settings__models").hidden = !available;
   field("model").required = available;
+  for (const test of policyTests.values()) test.update();
 }
 
 async function send(message) {
@@ -92,7 +105,6 @@ function showHistory(entries) {
   historySignature = signature;
   const history = document.querySelector(".settings__history");
   const fragment = document.createDocumentFragment();
-  const modes = { remove: "Removed", keep: "Kept visible", stub: "Collapsed", tag: "Tag only" };
   const percent = value => typeof value === "number" ? `${Math.round(value * 100)}%` : "not available";
   if (!entries.length) {
     const empty = document.createElement("p");
@@ -101,9 +113,7 @@ function showHistory(entries) {
     fragment.append(empty);
   }
   for (const entry of entries) {
-    // Historical Review entries use these storage names for both outcomes.
-    const { platform: source = "reddit", flaggedAt: reviewedAt } = entry;
-    const isX = source === "x" || source === "twitter";
+    const isX = entry.platform === "twitter";
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
@@ -148,7 +158,7 @@ function showHistory(entries) {
     }
     const probability = document.createElement("span");
     probability.className = "settings__review-probability";
-    probability.textContent = entry.kind === "score" ? `Score ${entry.voteScore ?? "?"}` : percent(entry.probability);
+    probability.textContent = percent(entry.probability);
     const outcome = document.createElement("span");
     const isFlagged = entry.flagged !== false;
     outcome.className = `settings__review-outcome settings__review-outcome--${isFlagged ? "flagged" : "kept"}`;
@@ -158,15 +168,13 @@ function showHistory(entries) {
     meta.className = "settings__review-meta";
     meta.textContent = [
       isX ? `X${entry.author ? ` · @${entry.author}` : ""}` : entry.subreddit ? `r/${entry.subreddit}` : "Reddit",
-      new Date(reviewedAt).toLocaleString(),
-      entry.kind === "score" ? "Previous vote rule" : !entry.policy ? "Previous policy" : "", modes[entry.mode],
-      entry.kind === "score" ? "No model decision" : `${entry.model} · threshold ${percent(entry.threshold)}`
+      new Date(entry.flaggedAt).toLocaleString(),
+      isFlagged ? "Removed" : "Kept visible",
+      `${entry.model} · threshold ${percent(entry.threshold)}`
     ].filter(Boolean).join(" · ");
     const scores = document.createElement("p");
     scores.className = "settings__review-scores";
-    scores.textContent = entry.kind === "score"
-      ? `Vote score: ${entry.voteScore ?? "not available"}`
-      : `Flag probability: ${percent(entry.probability)}${isX ? "" : ` · Vote score: ${entry.voteScore ?? "unknown"}`}`;
+    scores.textContent = `Flag probability: ${percent(entry.probability)}${isX ? "" : ` · Vote score: ${entry.voteScore ?? "unknown"}`}`;
     const body = document.createElement("p");
     body.className = "settings__review-body";
     body.textContent = (isX ? entry.text : entry.body) || "No body preview was visible in the feed.";
@@ -187,9 +195,163 @@ function showHistory(entries) {
       policy.append(label, text);
       item.append(policy);
     }
+    const actions = document.createElement("div");
+    actions.className = "settings__review-test";
+    const test = document.createElement("button");
+    test.type = "button";
+    test.className = "settings__button--secondary";
+    test.textContent = "Try current policy";
+    test.addEventListener("click", () => {
+      const source = isX ? "x" : "reddit";
+      selectTab(document.getElementById(`${source}-tab`));
+      policyTests.get(source).loadPost(entry);
+    });
+    actions.append(test);
+    item.append(actions);
     fragment.append(item);
   }
   history.replaceChildren(fragment);
+}
+
+function createPolicyTest(panel) {
+  const source = panel.dataset.source;
+  panel.querySelector(".settings__test-content").append(document.getElementById("policy-test-template").content.cloneNode(true));
+  const find = selector => panel.querySelector(selector);
+  const state = find(".settings__test-state");
+  const button = find(".settings__test-run");
+  const message = find(".settings__test-status");
+  const result = find(".settings__test-result");
+  const policy = field(source === "x" ? "xPolicy" : "policy");
+  const threshold = field(source === "x" ? "xThreshold" : "threshold");
+  const example = source === "x"
+    ? { post: { text: "A new model just shipped!", author: "example", quotedText: "", quotedAuthor: "" } }
+    : { post: { title: "New AI research breakthrough", body: "Visible text preview from the feed.", subreddit: "accelerate", voteScore: 12 } };
+  state.value = JSON.stringify(example, null, 2);
+  state.id = `${source}-test-state`;
+  find(".settings__test-state-label").htmlFor = state.id;
+  let lastResult;
+  let pending = false;
+  const snapshot = () => JSON.stringify([state.value, policy.value, field("model").value, field("apiKey").value]);
+  const percent = value => `${(value * 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+
+  function open() {
+    update();
+    if (!panel.open) panel.showModal();
+    state.focus();
+  }
+
+  document.querySelector(`.settings__test-open[aria-controls="${panel.id}"]`).addEventListener("click", open);
+  find(".settings__test-close").addEventListener("click", () => panel.close());
+  panel.addEventListener("click", event => {
+    if (event.target !== panel) return;
+    const rect = panel.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) panel.close();
+  });
+
+  function showMessage(text, error = false) {
+    message.textContent = text;
+    message.classList.toggle("settings__test-status--error", error);
+  }
+
+  function update() {
+    result.hidden = true;
+    if (pending || !lastResult) return;
+    if (lastResult.snapshot !== snapshot()) {
+      showMessage("Policy, state or connection changed. Test again for an updated result.");
+      return;
+    }
+    if (!threshold.validity.valid || threshold.value === "") {
+      showMessage("Enter a threshold from 0 to 100 to see the outcome.", true);
+      return;
+    }
+    showMessage("");
+    const probability = lastResult.response.probability;
+    const cutoff = Number(threshold.value) / 100;
+    const flagged = probability > cutoff;
+    const outcome = find(".settings__review-outcome");
+    outcome.textContent = flagged ? "Flagged" : "Kept";
+    outcome.className = `settings__review-outcome settings__review-outcome--${flagged ? "flagged" : "kept"}`;
+    find(".settings__test-probability").textContent = percent(probability);
+    find(".settings__test-meter-fill").style.width = `${probability * 100}%`;
+    find(".settings__test-meter-threshold").style.left = `${cutoff * 100}%`;
+    find(".settings__test-comparison").textContent = flagged
+      ? `Exceeds your ${percent(cutoff)} threshold. This post would be hidden in the feed.`
+      : `Does not exceed your ${percent(cutoff)} threshold. This post would stay visible in the feed.`;
+    find(".settings__test-sent pre").textContent = JSON.stringify(lastResult.response.state, null, 2);
+    result.hidden = false;
+  }
+
+  function loadPost(entry) {
+    state.value = JSON.stringify({ post: normalizePost(entry, source) }, null, 2);
+    lastResult = undefined;
+    result.hidden = true;
+    showMessage("Loaded captured post data from Review. It may be shorter than the original feed preview.");
+    open();
+  }
+
+  find(".settings__test-example").addEventListener("click", () => {
+    state.value = JSON.stringify(example, null, 2);
+    lastResult = undefined;
+    result.hidden = true;
+    showMessage("");
+    state.focus();
+  });
+  state.addEventListener("input", () => {
+    showMessage("");
+    update();
+  });
+  policy.addEventListener("input", update);
+  threshold.addEventListener("input", update);
+  field("model").addEventListener("change", update);
+  button.addEventListener("click", async () => {
+    showMessage("");
+    result.hidden = true;
+    lastResult = undefined;
+    let parsedState;
+    try {
+      try { parsedState = JSON.parse(state.value); }
+      catch { throw new Error('Invalid JSON. Use double quotes and remove trailing commas. Start with {"post": {...}}.'); }
+      if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState) ||
+          !parsedState.post || typeof parsedState.post !== "object" || Array.isArray(parsedState.post)) {
+        throw new Error('State must be a JSON object containing a "post" object.');
+      }
+    } catch (error) {
+      showMessage(error.message, true);
+      state.focus();
+      return;
+    }
+    if (!policy.validity.valid || !policy.value.trim()) {
+      showMessage(`Enter a policy in the ${source === "x" ? "X" : "Reddit"} tab before testing.`, true);
+      return;
+    }
+    if (!threshold.validity.valid || threshold.value === "") {
+      showMessage(`Enter a threshold from 0 to 100 in the ${source === "x" ? "X" : "Reddit"} tab before testing.`, true);
+      return;
+    }
+    const requestSnapshot = snapshot();
+    pending = true;
+    button.disabled = true;
+    button.textContent = "Testing…";
+    panel.setAttribute("aria-busy", "true");
+    showMessage("Sending to Venice…");
+    try {
+      const response = await send({
+        type: "test-policy", source, state: parsedState, policy: policy.value,
+        model: field("model").value, apiKey: field("apiKey").value
+      });
+      lastResult = { response, snapshot: requestSnapshot };
+    } catch (error) {
+      showMessage(error.message, true);
+    } finally {
+      pending = false;
+      button.disabled = false;
+      button.textContent = "Test policy";
+      panel.removeAttribute("aria-busy");
+      update();
+    }
+  });
+  update();
+  return { update, loadPost };
 }
 
 async function load() {
@@ -200,6 +362,7 @@ async function load() {
   field("threshold").value = Math.round(result.settings.threshold * 100);
   field("xPolicy").value = result.settings.xPolicy;
   field("xThreshold").value = Math.round(result.settings.xThreshold * 100);
+  updateThresholds();
   selectedModel = result.settings.model;
   showModels();
   document.querySelector(".settings__key-status").textContent = result.hasApiKey ? "Key saved. Leave blank to keep it." : "No key saved. Use a dedicated inference key.";
@@ -209,6 +372,7 @@ async function load() {
   showHistory(result.recentFlags);
   savedForm = formSnapshot();
   updateDirty();
+  for (const test of policyTests.values()) test.update();
 }
 
 function showSetupWarning(result) {
@@ -237,6 +401,7 @@ document.querySelector(".settings__refresh").addEventListener("click", event => 
     if (!modelOptions.some(model => model.id === selectedModel)) selectedModel = "";
     showModels();
     updateDirty();
+    for (const test of policyTests.values()) test.update();
     status.textContent = modelOptions.length ? "Models refreshed. Choose one and save." : "No compatible models available.";
   } finally { button.disabled = false; }
 }));
@@ -290,6 +455,9 @@ document.querySelector(".settings__discard").addEventListener("click", () => run
   status.textContent = "Unsaved changes discarded.";
 }));
 
+for (const panel of document.querySelectorAll(".settings__policy-test")) {
+  policyTests.set(panel.dataset.source, createPolicyTest(panel));
+}
 void run(load);
 
 // Refresh only review data so live updates never overwrite unsaved form edits.
