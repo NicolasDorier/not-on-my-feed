@@ -177,28 +177,28 @@ test("model refresh uses the entered key or saved key without persisting the ent
 });
 
 test("policy tests use draft settings even when filtering is disabled, bypass cache and leave feed state untouched", async () => {
-  for (const source of ["reddit", "x"]) {
-    const post = source === "x" ? { text: "A preview", author: "Example" } : { title: "A preview", body: "Preview text" };
-    const key = await cacheKey(post, "draft-model", "Draft policy", source);
+  for (const feed of ["reddit", "x"]) {
+    const post = feed === "x" ? { text: "A preview", author: "Example" } : { title: "A preview", body: "Preview text" };
+    const key = await cacheKey(post, "draft-model", "Draft policy", feed);
     const received = [];
     const f = fixture({
       settings: { enabled: false, model: "saved-model", policy: "Saved Reddit policy", xPolicy: "Saved X policy" },
       decisionCache: { [key]: 0.1 },
-      reviewHistory: [{ id: "t3_previous", source: "reddit", date: "2026-12-09", title: "Previous post", outcome: "flagged" }],
+      reviewHistory: [{ id: "t3_previous", feed: "reddit", date: "2026-12-09", title: "Previous post", outcome: "flagged" }],
       reviewStats: { date: "2026-12-09", flaggedPostIds: { t3_previous: true }, scannedPostIds: { t3_previous: true } }
     }, { requestDecision: async (post, settings, apiKey) => {
       received.push({ post, settings, apiKey });
       return { probability: 0.9, tokens: 55 };
     } });
     const before = structuredClone(f.state);
-    const message = { type: "test-policy", source, state: { post }, model: "draft-model", policy: "Draft policy" };
+    const message = { type: "test-policy", feed, state: { post }, model: "draft-model", policy: "Draft policy" };
     const result = await f.handle({ ...message, apiKey: "  draft-key  " }, true);
     await f.handle({ ...message, apiKey: "" }, true);
     assert.equal(result.probability, 0.9, "a test must not return a cached decision");
     assert.deepEqual(result.state, { post: received[0].post }, "the displayed state must match the data evaluated");
-    assert.deepEqual(received.map(call => [call.settings.source, call.settings.model, call.settings.policy, call.apiKey]), [
-      [source, "draft-model", "Draft policy", "draft-key"],
-      [source, "draft-model", "Draft policy", "private-key"]
+    assert.deepEqual(received.map(call => [call.settings.feed, call.settings.model, call.settings.policy, call.apiKey]), [
+      [feed, "draft-model", "Draft policy", "draft-key"],
+      [feed, "draft-model", "Draft policy", "private-key"]
     ], "each run makes a fresh request with the draft settings and entered or saved key");
     const { usage, lastError, cooldownUntil, ...after } = f.state;
     assert.deepEqual(after, before, "tests must not save drafts, cache results, record Review entries or change counters");
@@ -208,12 +208,12 @@ test("policy tests use draft settings even when filtering is disabled, bypass ca
 });
 
 test("untrusted, invalid and unconfigured policy tests never make a paid request", async () => {
-  const valid = { type: "test-policy", source: "reddit", state: { post: { title: "A preview" } }, policy: "Draft policy", model: "test" };
+  const valid = { type: "test-policy", feed: "reddit", state: { post: { title: "A preview" } }, policy: "Draft policy", model: "test" };
   for (const [overrides, changes, trusted, error] of [
     [{}, {}, false, /Unsupported/],
     [{}, { state: { title: "Missing post wrapper" } }, true, /post.*object/],
     [{}, { state: { post: {} } }, true, /title/],
-    [{}, { source: "x" }, true, /text/],
+    [{}, { feed: "x" }, true, /text/],
     [{}, { policy: " \n " }, true, /policy/],
     [{}, { model: "" }, true, /model/],
     [{ apiKey: "" }, {}, true, /API key/]
@@ -274,8 +274,8 @@ test("invalid post IDs and disabled filtering do not affect statistics", async (
   const f = fixture();
   for (const report of [
     { id: "invalid" },
-    { id: "x_123", source: "reddit" },
-    { id: "t3_a", source: "x" }
+    { id: "x_123", feed: "reddit" },
+    { id: "t3_a", feed: "x" }
   ]) assert.equal((await f.handle({ type: "record-decision", probability: 0.9, ...report })).skipped, true);
   await f.handle({ type: "save", settings: { enabled: false } }, true);
   assert.equal((await f.handle({ type: "record-decision", id: "t3_b", probability: 0.9 })).skipped, true);
@@ -350,7 +350,7 @@ test("scanned today includes kept and flagged posts once across sites, repeats a
   let now = new Date(2026, 11, 9, 23, 59).getTime();
   const f = fixture({}, {}, () => now);
   const kept = { type: "record-decision", id: "t3_a", title: "Kept", probability: 0.1 };
-  const flag = { ...kept, source: "x", id: "x_123", title: "Flagged", probability: 0.9 };
+  const flag = { ...kept, feed: "x", id: "x_123", title: "Flagged", probability: 0.9 };
   await Promise.all([kept, kept, flag, flag].map(message => f.handle(message)));
   let stats = (await f.handle({ type: "stats" }, true)).stats;
   assert.equal(stats.scannedToday, 2);
@@ -417,11 +417,11 @@ test("X uses independent policy and threshold while sharing the decision cache a
       return { probability: 0.9, tokens: 1 };
     }
   });
-  const x = { type: "request-decision", source: "x", post: { text: "A post", author: "Example" } };
+  const x = { type: "request-decision", feed: "x", post: { text: "A post", author: "Example" } };
   await Promise.all([f.classify("Reddit post"), f.handle(x), f.handle(x)]);
   assert.deepEqual(received.map(call => call.policy), ["Reddit policy", "X policy", "X policy"]);
   assert.equal(f.state.usage.requests, 3);
-  const report = { type: "record-decision", source: "x", id: "x_123", title: "A post", post: x.post, probability: 0.9 };
+  const report = { type: "record-decision", feed: "x", id: "x_123", title: "A post", post: x.post, probability: 0.9 };
   await f.handle(report);
   assert.equal(f.state.reviewHistory[0].outcome, "kept", "X threshold overrides Reddit threshold");
   assert.equal(f.state.reviewHistory[0].policy, "X policy");
@@ -430,7 +430,7 @@ test("X uses independent policy and threshold while sharing the decision cache a
   assert.equal(received.length, 3, "threshold changes reuse cached X probabilities");
   await f.handle(report);
   await f.handle({ type: "record-decision", id: "t3_123", title: "Reddit post", probability: 0.9 });
-  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 2, "source-qualified IDs cannot collide");
+  assert.equal((await f.handle({ type: "stats" }, true)).stats.flaggedToday, 2, "feed-qualified IDs cannot collide");
   assert.equal(f.state.reviewHistory.length, 2);
   assert.equal((await f.handle({ ...report, id: "t3_123" })).skipped, true);
   await f.handle({ type: "save", settings: { ...f.state.settings, enabled: false } }, true);

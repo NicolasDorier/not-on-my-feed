@@ -1,4 +1,4 @@
-import { cacheKey, clean, localDate, normalizePost, normalizeSettings, normalizeSource } from "./core.js";
+import { cacheKey, clean, localDate, normalizePost, normalizeSettings, normalizeFeed } from "./core.js";
 import { requestDecision, listModels } from "./venice.js";
 
 // Serialize storage operations only; Venice requests run concurrently.
@@ -14,10 +14,10 @@ export function createController(storage, api = { requestDecision, listModels },
   async function handle(message, trusted) {
     const saved = await storage.get(null);
     const settings = normalizeSettings(saved.settings);
-    const source = normalizeSource(message.source);
+    const feed = normalizeFeed(message.feed);
     const { type } = message;
-    const filtering = source === "x"
-      ? { ...settings, source, policy: settings.xPolicy, threshold: settings.xThreshold }
+    const filtering = feed === "x"
+      ? { ...settings, feed, policy: settings.xPolicy, threshold: settings.xThreshold }
       : settings;
     const day = localDate(new Date(now()));
     const usage = saved.usage?.date === day ? saved.usage : { date: day, requests: 0, tokens: 0 };
@@ -39,7 +39,7 @@ export function createController(storage, api = { requestDecision, listModels },
     }
     if (type === "record-decision") {
       const id = String(message.id || "").toLowerCase();
-      if (!filtering.enabled || !(source === "x" ? /^x_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
+      if (!filtering.enabled || !(feed === "x" ? /^x_[0-9]{1,25}$/ : /^t3_[a-z0-9]{1,20}$/).test(id)) return { skipped: true };
       const validProbability = typeof message.probability === "number" && Number.isFinite(message.probability) && message.probability >= 0 && message.probability <= 1;
       if (!validProbability) return { skipped: true };
       const isFlagged = message.probability > filtering.threshold;
@@ -56,8 +56,8 @@ export function createController(storage, api = { requestDecision, listModels },
       const previous = reviewHistory.find(entry => entry.id === id && entry.date === day);
       if (title) {
         const entry = {
-          ...normalizePost(source === "x" ? message.post : message, source),
-          id, source, date: day, reviewedAt: now(), title,
+          ...normalizePost(feed === "x" ? message.post : message, feed),
+          id, feed, date: day, reviewedAt: now(), title,
           probability: message.probability,
           outcome: isFlagged ? "flagged" : "kept",
           model: settings.model,
@@ -65,7 +65,7 @@ export function createController(storage, api = { requestDecision, listModels },
           policy: filtering.policy
         };
         // Keep one daily row per post; changed decisions or outcomes move to the top.
-        const unchanged = previous && ["source", "title", "body", "subreddit", "probability", "voteScore", "outcome", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
+        const unchanged = previous && ["feed", "title", "body", "subreddit", "probability", "voteScore", "outcome", "model", "threshold", "policy", "text", "author", "quotedText", "quotedAuthor"].every(key => previous[key] === entry[key]);
         if (!unchanged) update.reviewHistory = [entry, ...reviewHistory.filter(item => item.id !== id || item.date !== day)].slice(0, 100);
       }
       if (Object.keys(update).length) await storage.set(update);
@@ -98,12 +98,12 @@ export function createController(storage, api = { requestDecision, listModels },
       }
     }
     const decisionSettings = preview
-      ? { ...filtering, source, model: clean(message.model, 150), policy: message.policy.trim() }
+      ? { ...filtering, feed, model: clean(message.model, 150), policy: message.policy.trim() }
       : filtering;
     const apiKey = preview ? (typeof message.apiKey === "string" && message.apiKey.trim() || saved.apiKey) : saved.apiKey;
-    const post = normalizePost(preview ? message.state.post : message.post, source);
-    if (!(source === "x" ? post.text || post.quotedText : post.title)) {
-      if (preview) throw new Error(source === "x" ? "Add text or quotedText to state.post." : "Add a title to state.post.");
+    const post = normalizePost(preview ? message.state.post : message.post, feed);
+    if (!(feed === "x" ? post.text || post.quotedText : post.title)) {
+      if (preview) throw new Error(feed === "x" ? "Add text or quotedText to state.post." : "Add a title to state.post.");
       return { skipped: true };
     }
     if (!preview && !filtering.enabled) return { skipped: true };
@@ -111,7 +111,7 @@ export function createController(storage, api = { requestDecision, listModels },
       if (preview) throw new Error(!apiKey ? "Add a Venice API key in Settings before testing." : "Choose a decision model in Settings before testing.");
       return { skipped: true };
     }
-    const key = preview ? null : await cacheKey(post, settings.model, filtering.policy, source);
+    const key = preview ? null : await cacheKey(post, settings.model, filtering.policy, feed);
     const decisionCache = saved.decisionCache || {};
     if (!preview && Object.hasOwn(decisionCache, key)) return { probability: decisionCache[key] };
     if (saved.cooldownUntil > now()) return { error: saved.lastError, retryAt: saved.cooldownUntil };

@@ -6,13 +6,14 @@ be flagged or kept.
 
 ## Language
 
-**Source**:
-A service whose posts can be filtered. Reddit and X are the current sources.
+**Feed**:
+A stream of posts that can be filtered according to a policy. Reddit and X are
+the current feeds.
 _Avoid_: Platform, site when referring to this concept; Twitter when naming X.
 
 **Post**:
-A piece of content from a source that can be evaluated against a policy.
-_Avoid_: Tweet as a general term across sources.
+A piece of content from a feed that can be evaluated against a policy.
+_Avoid_: Tweet as a general term across feeds.
 
 **Captured post data**:
 The text and context from a post available to the decision model. It is not

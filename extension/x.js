@@ -8,7 +8,7 @@
   }
 
   globalThis.veniceFeed = {
-    source: "x",
+    feed: "x",
     selector: 'article[data-testid="tweet"]',
     attributes: ["href", "data-testid", "alt"],
     read(article) {

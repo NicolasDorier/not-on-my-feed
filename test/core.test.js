@@ -126,11 +126,11 @@ test("Venice adapter authenticates account discovery and uses only the Decisions
   assert.equal(calls.length, 2, "no chat discovery or fallback");
 });
 
-test("Venice decision requests use the selected source's post data", async () => {
+test("Venice decision requests use the selected feed's post data", async () => {
   let body;
   await requestDecision({
     text: "A post", author: "example", quotedText: "Context", quotedAuthor: "quoted"
-  }, { model: "test", policy: "Flag advertisements.", source: "x" }, "private-key", async (_, options) => {
+  }, { model: "test", policy: "Flag advertisements.", feed: "x" }, "private-key", async (_, options) => {
     body = JSON.parse(options.body);
     return Response.json(decision(0.8));
   });

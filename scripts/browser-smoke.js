@@ -414,7 +414,7 @@ try {
   await options.emulateMedia({ reducedMotion: "reduce" });
   await worker.evaluate(async () => {
     await chrome.storage.local.set({ reviewHistory: [{
-      id: "t3_reduced", source: "reddit", date: "2026-12-09", reviewedAt: Date.now(),
+      id: "t3_reduced", feed: "reddit", date: "2026-12-09", reviewedAt: Date.now(),
       title: "Reduced motion arrival", voteScore: 0, outcome: "flagged", probability: 0.9,
       model: "jev-latest", threshold: 0.5, policy: "Test policy"
     }] });

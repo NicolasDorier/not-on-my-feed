@@ -4,7 +4,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { normalizeSettings } from "../extension/core.js";
 
-const source = await readFile(new URL("../extension/reddit.js", import.meta.url), "utf8")
+const contentScripts = await readFile(new URL("../extension/reddit.js", import.meta.url), "utf8")
   + "\n" + await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 const modern = (id = "a", subreddit = "accelerate", score = 10) =>
   `<article><shreddit-post id="t3_${id}" subreddit-name="${subreddit}" post-title="Post ${id}"${score === null ? "" : ` score="${score}"`}><div slot="text-body">Body ${id}</div></shreddit-post></article><hr>`;
@@ -35,14 +35,14 @@ function fixture(t, html, settings = {}, classify = async () => ({ probability: 
           return { ok: true };
         }
         assert.equal(message.type, "request-decision");
-        assert.equal(message.source, "reddit");
+        assert.equal(message.feed, "reddit");
         calls.push(message.post);
         return { ok: true, ...await classify(message.post) };
       },
       onMessage: { addListener: listener => { onMessage = listener; } }
     }
   };
-  dom.window.eval(source);
+  dom.window.eval(contentScripts);
   return {
     dom, calls, reports,
     document: dom.window.document,

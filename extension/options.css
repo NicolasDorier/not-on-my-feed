@@ -63,7 +63,7 @@ body {
 .settings__review-summary::before { content: "›"; font-size: 20px; }
 .settings__review-item[open] > .settings__review-summary::before { transform: rotate(90deg); }
 .settings__review-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-weight: var(--btcpay-font-weight-semibold); }
-.settings__review-source { width: 18px; height: 18px; flex: none; align-self: flex-start; margin-top: 3px; color: var(--qh-text-muted); }
+.settings__review-feed { width: 18px; height: 18px; flex: none; align-self: flex-start; margin-top: 3px; color: var(--qh-text-muted); }
 .settings__review-account { max-width: 40%; min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--qh-text-muted); font-size: var(--btcpay-font-size-s); font-weight: var(--btcpay-font-weight-normal); }
 .settings__review-link { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings__review-item[open] .settings__review-link { white-space: normal; }

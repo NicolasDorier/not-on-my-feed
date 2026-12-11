@@ -1,7 +1,7 @@
 (() => {
   const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
   globalThis.veniceFeed = {
-    source: "reddit",
+    feed: "reddit",
     selector: "shreddit-post, .thing.link",
     attributes: ["score", "data-score", "post-title", "subreddit-name", "subreddit-prefixed-name", "data-subreddit", "id", "data-fullname"],
     read(element) {

@@ -25,7 +25,7 @@ They do not establish model accuracy or compatibility with every live feed.
 
 - `extension/core.js`: defaults, normalized post data and decision requests.
 - `extension/controller.js`: inference, cache, counters and review history.
-- `extension/reddit.js` / `extension/x.js`: source-specific extraction.
+- `extension/reddit.js` / `extension/x.js`: feed-specific extraction.
 - `extension/content.js`: feed scanning and hiding posts.
 - `extension/options.*`: settings and Review.
 

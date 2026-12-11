@@ -8,16 +8,16 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   const trusted = sender.url?.startsWith(chrome.runtime.getURL(""));
-  let source;
+  let feed;
   try {
     const url = new URL(sender.url);
     if (url.protocol === "https:") {
-      if (url.hostname === "reddit.com" || url.hostname.endsWith(".reddit.com")) source = "reddit";
-      if (["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) source = "x";
+      if (url.hostname === "reddit.com" || url.hostname.endsWith(".reddit.com")) feed = "reddit";
+      if (["x.com", "www.x.com", "twitter.com", "www.twitter.com"].includes(url.hostname)) feed = "x";
     }
   } catch { /* Only extension pages and supported content scripts are accepted. */ }
-  if (!trusted && (!source || !["settings", "request-decision", "record-decision"].includes(message?.type))) return false;
-  ready.then(() => handle(trusted ? message : { ...message, source }, trusted)).then(
+  if (!trusted && (!feed || !["settings", "request-decision", "record-decision"].includes(message?.type))) return false;
+  ready.then(() => handle(trusted ? message : { ...message, feed }, trusted)).then(
     result => sendResponse({ ok: true, ...result }),
     error => sendResponse({ ok: false, error: error.message || "Could not process the request." })
   );

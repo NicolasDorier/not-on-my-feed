@@ -7,7 +7,7 @@ Flag it if any of these apply:
 - It makes clearly exaggerated claims.
 - It discusses US politics.
 - It advertises a commercial product.
-- It comes from a mainstream media source.`;
+- It comes from a mainstream media outlet.`;
 
 const normalizePolicy = value => String(value ?? "").trim().slice(0, 10000) || DEFAULT_POLICY;
 
@@ -28,10 +28,10 @@ export function normalizeSettings(value = {}) {
   };
 }
 
-export const normalizeSource = value => value === "x" ? "x" : "reddit";
+export const normalizeFeed = value => value === "x" ? "x" : "reddit";
 
-export function normalizePost(value = {}, source = "reddit") {
-  if (normalizeSource(source) === "x") {
+export function normalizePost(value = {}, feed = "reddit") {
+  if (normalizeFeed(feed) === "x") {
     const author = value => clean(value, 16).replace(/^@/, "").replace(/[^a-z0-9_]/gi, "").slice(0, 15);
     return {
       text: clean(value.text, 2000),
@@ -59,15 +59,15 @@ Judge only the supplied text, author, quotedText and quotedAuthor; do not invent
 The author is a handle, not the reader's identity. Quoted text belongs to another post and does not necessarily reflect the author's stance.
 Reposts are evaluated as the original post. No like counts or Reddit vote scores are provided.`;
 
-export function buildRequest(post, model, policy, source = "reddit") {
-  source = normalizeSource(source);
+export function buildRequest(post, model, policy, feed = "reddit") {
+  feed = normalizeFeed(feed);
   return {
     model,
-    state: { post: normalizePost(post, source) },
+    state: { post: normalizePost(post, feed) },
     questions: {
       flagged: {
         type: "noul",
-        instructions: `${source === "x" ? X_CONTEXT : CONTEXT}\n\nReader's filtering policy:\n${normalizePolicy(policy)}\n\nEvaluate state.post: Should this post be flagged according to the reader's filtering policy?`,
+        instructions: `${feed === "x" ? X_CONTEXT : CONTEXT}\n\nReader's filtering policy:\n${normalizePolicy(policy)}\n\nEvaluate state.post: Should this post be flagged according to the reader's filtering policy?`,
         criteria: {
           true: "The post matches the reader's filtering policy and should be flagged.",
           false: "The post does not match the reader's filtering policy and should stay visible."
@@ -89,11 +89,11 @@ export function parseProbability(response) {
   return probability;
 }
 
-export async function cacheKey(post, model, policy, source = "reddit") {
-  source = normalizeSource(source);
+export async function cacheKey(post, model, policy, feed = "reddit") {
+  feed = normalizeFeed(feed);
   const input = JSON.stringify({
-    version: PROMPT_VERSION, source, model,
-    policy: normalizePolicy(policy), post: normalizePost(post, source)
+    version: PROMPT_VERSION, feed, model,
+    policy: normalizePolicy(policy), post: normalizePost(post, feed)
   });
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");

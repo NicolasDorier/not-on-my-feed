@@ -1,6 +1,6 @@
 (() => {
-  const feed = globalThis.veniceFeed;
-  if (!feed) return;
+  const adapter = globalThis.veniceFeed;
+  if (!adapter) return;
   const results = new Map();
   const marks = new Map();
   const reported = new Map();
@@ -33,7 +33,7 @@
       reported.set(post.id, reportKey);
       const retry = () => { if (reported.get(post.id) === reportKey) reported.delete(post.id); };
       chrome.runtime.sendMessage({
-        type: "record-decision", source: feed.source, id: post.id,
+        type: "record-decision", feed: adapter.feed, id: post.id,
         title: post.title, ...post.state, post: post.state,
         probability
       })
@@ -61,7 +61,7 @@
     pending.add(pendingKey);
     try {
       const response = await chrome.runtime.sendMessage({
-        type: "request-decision", source: feed.source, post: post.state
+        type: "request-decision", feed: adapter.feed, post: post.state
       });
       if (started !== generation) return;
       if (typeof response?.probability === "number" && Number.isFinite(response.probability) && response.probability >= 0 && response.probability <= 1) {
@@ -91,9 +91,9 @@
       if (!element.isConnected) unmark(element);
     }
     let waiting = false;
-    for (const element of document.querySelectorAll(feed.selector)) {
-      const post = feed.read(element);
-      if (!post?.id || !post.title || !settings.enabled || feed.opened(post)) {
+    for (const element of document.querySelectorAll(adapter.selector)) {
+      const post = adapter.read(element);
+      if (!post?.id || !post.title || !settings.enabled || adapter.opened(post)) {
         unmark(post?.element || element);
         continue;
       }
@@ -114,10 +114,10 @@
     // Invalidate outstanding results immediately when settings change.
     const started = ++generation;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "settings", source: feed.source });
+      const response = await chrome.runtime.sendMessage({ type: "settings", feed: adapter.feed });
       if (!response?.ok || started !== generation) return;
       settings = response.settings;
-      if (feed.source === "x") {
+      if (adapter.feed === "x") {
         settings = { ...settings, policy: settings.xPolicy, threshold: settings.xThreshold };
       }
       hasApiKey = response.hasApiKey;
@@ -139,7 +139,7 @@
     subtree: true,
     characterData: true,
     attributes: true,
-    attributeFilter: feed.attributes
+    attributeFilter: adapter.attributes
   });
   window.addEventListener("popstate", () => schedule());
   // Site navigation can use pushState without changing any post nodes.

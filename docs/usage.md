@@ -31,7 +31,7 @@ an editable JSON state with your current, possibly unsaved policy. You can also
 open it with captured post data using **Try current policy** on an expanded
 Review row. Closing the dialog keeps your test state and result.
 
-The result shows the flag probability and outcome using the source tab's threshold.
+The result shows the flag probability and outcome using the feed tab's threshold.
 Each run uses Venice credits, but does not change Review, counters or the
 decision cache. Save settings only when you want your edits applied to your feed.
 

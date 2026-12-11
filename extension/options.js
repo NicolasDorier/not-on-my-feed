@@ -113,7 +113,7 @@ function showHistory(entries) {
     fragment.append(empty);
   }
   for (const entry of entries) {
-    const isX = entry.source === "x";
+    const isX = entry.feed === "x";
     const item = document.createElement("details");
     item.className = "settings__review-item";
     const key = `${entry.date}:${entry.id}`;
@@ -133,7 +133,7 @@ function showHistory(entries) {
     const heading = document.createElement("span");
     heading.className = "settings__review-title";
     const icon = document.querySelector(`#${isX ? "x" : "reddit"}-tab svg`).cloneNode(true);
-    icon.setAttribute("class", "settings__review-source");
+    icon.setAttribute("class", "settings__review-feed");
     icon.removeAttribute("aria-hidden");
     icon.setAttribute("role", "img");
     icon.setAttribute("aria-label", isX ? "X" : "Reddit");
@@ -202,9 +202,9 @@ function showHistory(entries) {
     test.className = "settings__button--secondary";
     test.textContent = "Try current policy";
     test.addEventListener("click", () => {
-      const source = isX ? "x" : "reddit";
-      selectTab(document.getElementById(`${source}-tab`));
-      policyTests.get(source).loadPost(entry);
+      const feed = isX ? "x" : "reddit";
+      selectTab(document.getElementById(`${feed}-tab`));
+      policyTests.get(feed).loadPost(entry);
     });
     actions.append(test);
     item.append(actions);
@@ -214,20 +214,20 @@ function showHistory(entries) {
 }
 
 function createPolicyTest(panel) {
-  const source = panel.dataset.source;
+  const feed = panel.dataset.feed;
   panel.querySelector(".settings__test-content").append(document.getElementById("policy-test-template").content.cloneNode(true));
   const find = selector => panel.querySelector(selector);
   const state = find(".settings__test-state");
   const button = find(".settings__test-run");
   const message = find(".settings__test-status");
   const result = find(".settings__test-result");
-  const policy = field(source === "x" ? "xPolicy" : "policy");
-  const threshold = field(source === "x" ? "xThreshold" : "threshold");
-  const example = source === "x"
+  const policy = field(feed === "x" ? "xPolicy" : "policy");
+  const threshold = field(feed === "x" ? "xThreshold" : "threshold");
+  const example = feed === "x"
     ? { post: { text: "A new model just shipped!", author: "example", quotedText: "", quotedAuthor: "" } }
     : { post: { title: "New AI research breakthrough", body: "Visible text preview from the feed.", subreddit: "accelerate", voteScore: 12 } };
   state.value = JSON.stringify(example, null, 2);
-  state.id = `${source}-test-state`;
+  state.id = `${feed}-test-state`;
   find(".settings__test-state-label").htmlFor = state.id;
   let lastResult;
   let pending = false;
@@ -282,7 +282,7 @@ function createPolicyTest(panel) {
   }
 
   function loadPost(entry) {
-    state.value = JSON.stringify({ post: normalizePost(entry, source) }, null, 2);
+    state.value = JSON.stringify({ post: normalizePost(entry, feed) }, null, 2);
     lastResult = undefined;
     result.hidden = true;
     showMessage("Loaded captured post data from Review. It may be shorter than the original feed preview.");
@@ -321,11 +321,11 @@ function createPolicyTest(panel) {
       return;
     }
     if (!policy.validity.valid || !policy.value.trim()) {
-      showMessage(`Enter a policy in the ${source === "x" ? "X" : "Reddit"} tab before testing.`, true);
+      showMessage(`Enter a policy in the ${feed === "x" ? "X" : "Reddit"} tab before testing.`, true);
       return;
     }
     if (!threshold.validity.valid || threshold.value === "") {
-      showMessage(`Enter a threshold from 0 to 100 in the ${source === "x" ? "X" : "Reddit"} tab before testing.`, true);
+      showMessage(`Enter a threshold from 0 to 100 in the ${feed === "x" ? "X" : "Reddit"} tab before testing.`, true);
       return;
     }
     const requestSnapshot = snapshot();
@@ -336,7 +336,7 @@ function createPolicyTest(panel) {
     showMessage("Sending to Venice…");
     try {
       const response = await send({
-        type: "test-policy", source, state: parsedState, policy: policy.value,
+        type: "test-policy", feed, state: parsedState, policy: policy.value,
         model: field("model").value, apiKey: field("apiKey").value
       });
       lastResult = { response, snapshot: requestSnapshot };
@@ -456,7 +456,7 @@ document.querySelector(".settings__discard").addEventListener("click", () => run
 }));
 
 for (const panel of document.querySelectorAll(".settings__policy-test")) {
-  policyTests.set(panel.dataset.source, createPolicyTest(panel));
+  policyTests.set(panel.dataset.feed, createPolicyTest(panel));
 }
 void run(load);
 

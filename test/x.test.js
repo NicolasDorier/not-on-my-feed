@@ -5,7 +5,7 @@ import { JSDOM } from "jsdom";
 import { normalizeSettings } from "../extension/core.js";
 import { createController } from "../extension/controller.js";
 
-const source = await readFile(new URL("../extension/x.js", import.meta.url), "utf8")
+const contentScripts = await readFile(new URL("../extension/x.js", import.meta.url), "utf8")
   + "\n" + await readFile(new URL("../extension/content.js", import.meta.url), "utf8");
 
 // Stable attributes from the supplied live HTML; no generated CSS classes.
@@ -50,7 +50,7 @@ function fixture(t, html, classify = async () => ({ probability: 0.9, tokens: 1 
     sendMessage: async message => ({ ok: true, ...await handle(message) }),
     onMessage: { addListener: listener => { onMessage = listener; } }
   } };
-  dom.window.eval(source);
+  dom.window.eval(contentScripts);
   return {
     dom, state, calls, document: dom.window.document,
     stats: async () => (await handle({ type: "stats" }, true)).stats,
@@ -65,9 +65,9 @@ test("X uses original timestamp, visible text and emoji, not interface text or e
   const f = fixture(t, tweet("2130323117708923363", '<a href="/grok">@grok</a> A question <img alt="🙂">'));
   await until(() => f.state.reviewHistory?.length === 1);
   assert.deepEqual(f.calls[0].post, { text: "@grok A question 🙂", author: "Example", quotedText: "", quotedAuthor: "" });
-  assert.equal(f.calls[0].settings.source, "x");
+  assert.equal(f.calls[0].settings.feed, "x");
   assert.equal(f.state.reviewHistory[0].id, "x_2130323117708923363", "large post IDs remain strings");
-  assert.equal(f.state.reviewHistory[0].source, "x");
+  assert.equal(f.state.reviewHistory[0].feed, "x");
   assert.equal(f.document.querySelector("article").classList.contains("venice-post--hidden"), true);
 });
 
