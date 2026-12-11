@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Not on my Feed",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Filter Reddit and X feeds with your own policy and Venice AI key.",
   "minimum_chrome_version": "120",
   "icons": {
