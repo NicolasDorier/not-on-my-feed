@@ -26,13 +26,15 @@ It uses [Venice AI](https://venice.ai/) decision models, including Jev, with
 
 ## Get started
 
-1. [Download and unzip the repository](https://github.com/NicolasDorier/not-on-my-feed/archive/refs/heads/main.zip), or clone it.
-2. Open `chrome://extensions` or `brave://extensions` and enable **Developer mode**.
-3. Click **Load unpacked** and select the `extension/` folder.
-4. Click the extension’s toolbar icon, open **Settings**, and enter a
+1. [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/khegbidchbgeganjfomkggogljliidcf).
+2. Click the extension’s toolbar icon, open **Settings**, and enter a
    [Venice inference key](https://venice.ai/settings/api).
-5. Click **Refresh models**, choose a decision model, and **Save settings**.
-6. Edit your rules in **Reddit** and **X**, then save. Open feed tabs update automatically.
+3. Click **Refresh models**, choose a decision model, and **Save settings**.
+4. Edit your rules in **Reddit** and **X**, then save. Open feed tabs update automatically.
+
+For manual installation, [download and unzip the repository](https://github.com/NicolasDorier/not-on-my-feed/archive/refs/heads/main.zip)
+or clone it. Open `chrome://extensions` or `brave://extensions`, enable
+**Developer mode**, click **Load unpacked**, and select the `extension/` folder.
 
 The included policy filters AI/Bitcoin doom, exaggerated claims, US politics,
 commercial advertisements and mainstream-media posts. Replace it with your own preferences.
